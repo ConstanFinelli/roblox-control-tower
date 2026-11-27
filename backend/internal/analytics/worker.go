@@ -9,8 +9,10 @@ import (
 	"hash/fnv"
 	"io"
 	"log"
+	"math"
 	"net/http"
 	"os"
+	"sort"
 	"strings"
 	"time"
 
@@ -20,7 +22,7 @@ import (
 
 const DefaultBaseURL = "https://apis.roblox.com"
 
-// Client queries Roblox Open Cloud Analytics Query API and caches daily snapshots in SQLite.
+// Client queries Roblox Open Cloud Analytics Query API v1 and caches daily snapshots in SQLite.
 type Client struct {
 	BaseURL      string
 	APIKey       string
@@ -40,7 +42,26 @@ func NewClient() *Client {
 	}
 }
 
-// SyncUniverse executes an Open Cloud analytics query, handles 202 Accepted polling, and persists rows.
+type metricDataPoint struct {
+	Time  string  `json:"time"`
+	Value float64 `json:"value"`
+}
+
+type metricOperationResp struct {
+	Path     string `json:"path"`
+	Done     bool   `json:"done"`
+	Error    *struct {
+		Message string `json:"message"`
+	} `json:"error"`
+	Response struct {
+		Values []struct {
+			DataPoints []metricDataPoint `json:"dataPoints"`
+		} `json:"values"`
+	} `json:"response"`
+}
+
+// SyncUniverse queries DailyActiveUsers, ForwardD1Retention, ForwardD7Retention, and TotalRevenue
+// from Roblox Open Cloud Analytics Query API v1, handles 202 Accepted polling, and persists rows.
 func (c *Client) SyncUniverse(ctx context.Context, store *db.Store, projectID, universeID string, days int) (int, error) {
 	if c.APIKey == "" {
 		return 0, errors.New("falta la variable de entorno ROBLOX_OPEN_CLOUD_KEY_ANALYTICS")
@@ -52,6 +73,83 @@ func (c *Client) SyncUniverse(ctx context.Context, store *db.Store, projectID, u
 		days = 14
 	}
 
+	endDate := time.Now().UTC().Truncate(24 * time.Hour)
+	startDate := endDate.AddDate(0, 0, -days)
+
+	dauPoints, rawDAU, err := c.queryMetric(ctx, universeID, "DailyActiveUsers", startDate, endDate)
+	if err != nil {
+		return 0, err
+	}
+
+	// Secondary metrics are best-effort so a new experience without monetization/D7 data still syncs DAU.
+	d1Points, _, _ := c.queryMetric(ctx, universeID, "ForwardD1Retention", startDate, endDate)
+	d7Points, _, _ := c.queryMetric(ctx, universeID, "ForwardD7Retention", startDate, endDate)
+	revPoints, _, _ := c.queryMetric(ctx, universeID, "TotalRevenue", startDate, endDate)
+
+	byDate := make(map[string]*models.AnalyticsDaily)
+	ensureRow := func(dateStr string) *models.AnalyticsDaily {
+		if existing, ok := byDate[dateStr]; ok {
+			return existing
+		}
+		row := &models.AnalyticsDaily{
+			ProjectID:      projectID,
+			MetricDate:     dateStr,
+			RawPayloadJSON: rawDAU,
+		}
+		byDate[dateStr] = row
+		return row
+	}
+
+	for _, pt := range dauPoints {
+		dateStr := normalizeMetricDate(pt.Time)
+		if dateStr == "" {
+			continue
+		}
+		ensureRow(dateStr).DAU = int(math.Round(pt.Value))
+	}
+	for _, pt := range d1Points {
+		dateStr := normalizeMetricDate(pt.Time)
+		if dateStr == "" {
+			continue
+		}
+		ensureRow(dateStr).RetentionD1 = normalizeRetentionPct(pt.Value)
+	}
+	for _, pt := range d7Points {
+		dateStr := normalizeMetricDate(pt.Time)
+		if dateStr == "" {
+			continue
+		}
+		ensureRow(dateStr).RetentionD7 = normalizeRetentionPct(pt.Value)
+	}
+	for _, pt := range revPoints {
+		dateStr := normalizeMetricDate(pt.Time)
+		if dateStr == "" {
+			continue
+		}
+		ensureRow(dateStr).RevenueRobux = int(math.Round(pt.Value))
+	}
+
+	dates := make([]string, 0, len(byDate))
+	for d := range byDate {
+		dates = append(dates, d)
+	}
+	sort.Strings(dates)
+
+	count := 0
+	for _, d := range dates {
+		if err := store.UpsertAnalyticsDaily(*byDate[d]); err != nil {
+			return count, err
+		}
+		count++
+	}
+	return count, nil
+}
+
+func (c *Client) queryMetric(
+	ctx context.Context,
+	universeID, metric string,
+	startDate, endDate time.Time,
+) ([]metricDataPoint, string, error) {
 	base := strings.TrimRight(c.BaseURL, "/")
 	if base == "" {
 		base = DefaultBaseURL
@@ -61,66 +159,44 @@ func (c *Client) SyncUniverse(ctx context.Context, store *db.Store, projectID, u
 		client = &http.Client{Timeout: 20 * time.Second}
 	}
 
-	endDate := time.Now().UTC()
-	startDate := endDate.AddDate(0, 0, -days)
 	queryBody, _ := json.Marshal(map[string]any{
-		"startDate": startDate.Format("2006-01-02"),
-		"endDate":   endDate.Format("2006-01-02"),
-		"metrics":   []string{"DAILY_ACTIVE_USERS", "DAY_1_RETENTION", "DAY_7_RETENTION", "REVENUE_ROBUX"},
+		"metric":      metric,
+		"granularity": "OneDay",
+		"startTime":   startDate.Format(time.RFC3339),
+		"endTime":     endDate.Format(time.RFC3339),
 	})
 
-	execURL := fmt.Sprintf("%s/cloud/v2/universes/%s/analytics-query-executions", base, universeID)
+	execURL := fmt.Sprintf("%s/analytics-query-api/v1/universes/%s/metrics", base, universeID)
 	req, err := http.NewRequestWithContext(ctx, http.MethodPost, execURL, bytes.NewReader(queryBody))
 	if err != nil {
-		return 0, err
+		return nil, "", err
 	}
 	req.Header.Set("x-api-key", c.APIKey)
 	req.Header.Set("Content-Type", "application/json")
 
 	resp, err := client.Do(req)
 	if err != nil {
-		return 0, fmt.Errorf("open cloud analytics request: %w", err)
+		return nil, "", fmt.Errorf("open cloud analytics request: %w", err)
 	}
 	defer resp.Body.Close()
 	rawResp, _ := io.ReadAll(resp.Body)
 
 	if resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("open cloud analytics HTTP %d: %s", resp.StatusCode, strings.TrimSpace(string(rawResp)))
+		return nil, "", fmt.Errorf("open cloud analytics HTTP %d (%s): %s", resp.StatusCode, metric, strings.TrimSpace(string(rawResp)))
 	}
 
-	type opPayload struct {
-		Path     string `json:"path"`
-		Done     bool   `json:"done"`
-		Response struct {
-			Rows []struct {
-				Date         string  `json:"date"`
-				DAU          int     `json:"dau"`
-				RetentionD1  float64 `json:"retention_d1"`
-				RetentionD7  float64 `json:"retention_d7"`
-				RevenueRobux int     `json:"revenue_robux"`
-			} `json:"rows"`
-		} `json:"response"`
-		Rows []struct {
-			Date         string  `json:"date"`
-			DAU          int     `json:"dau"`
-			RetentionD1  float64 `json:"retention_d1"`
-			RetentionD7  float64 `json:"retention_d7"`
-			RevenueRobux int     `json:"revenue_robux"`
-		} `json:"rows"`
-	}
-
-	var parsed opPayload
+	var parsed metricOperationResp
 	if err := json.Unmarshal(rawResp, &parsed); err != nil {
-		return 0, fmt.Errorf("parse analytics response: %w", err)
+		return nil, "", fmt.Errorf("parse analytics response: %w", err)
 	}
 
 	// Handle asynchronous 202 Accepted / done=false polling.
 	if resp.StatusCode == http.StatusAccepted || (!parsed.Done && parsed.Path != "") {
 		pollPath := strings.TrimPrefix(parsed.Path, "/")
 		if pollPath == "" {
-			return 0, errors.New("respuesta 202 sin path de operación para polling")
+			return nil, "", errors.New("respuesta 202 sin path de operación para polling")
 		}
-		pollURL := fmt.Sprintf("%s/cloud/v2/%s", base, strings.TrimPrefix(pollPath, "cloud/v2/"))
+		pollURL := fmt.Sprintf("%s/analytics-query-api/%s", base, strings.TrimPrefix(pollPath, "analytics-query-api/"))
 		interval := c.PollInterval
 		if interval <= 0 {
 			interval = 2 * time.Second
@@ -133,13 +209,13 @@ func (c *Client) SyncUniverse(ctx context.Context, store *db.Store, projectID, u
 		for i := 0; i < maxPolls; i++ {
 			select {
 			case <-ctx.Done():
-				return 0, ctx.Err()
+				return nil, "", ctx.Err()
 			case <-time.After(interval):
 			}
 
 			pReq, err := http.NewRequestWithContext(ctx, http.MethodGet, pollURL, nil)
 			if err != nil {
-				return 0, err
+				return nil, "", err
 			}
 			pReq.Header.Set("x-api-key", c.APIKey)
 			pResp, err := client.Do(pReq)
@@ -155,35 +231,33 @@ func (c *Client) SyncUniverse(ctx context.Context, store *db.Store, projectID, u
 			}
 		}
 		if !parsed.Done {
-			return 0, errors.New("timeout esperando resultado de Open Cloud Analytics Query API")
+			return nil, "", errors.New("timeout esperando resultado de Open Cloud Analytics Query API")
 		}
 	}
 
-	rows := parsed.Response.Rows
-	if len(rows) == 0 {
-		rows = parsed.Rows
+	if parsed.Error != nil && parsed.Error.Message != "" {
+		return nil, "", fmt.Errorf("open cloud analytics error (%s): %s", metric, parsed.Error.Message)
 	}
 
-	count := 0
-	for _, r := range rows {
-		if r.Date == "" {
-			continue
-		}
-		err := store.UpsertAnalyticsDaily(models.AnalyticsDaily{
-			ProjectID:      projectID,
-			MetricDate:     r.Date,
-			DAU:            r.DAU,
-			RetentionD1:    r.RetentionD1,
-			RetentionD7:    r.RetentionD7,
-			RevenueRobux:   r.RevenueRobux,
-			RawPayloadJSON: string(rawResp),
-		})
-		if err != nil {
-			return count, err
-		}
-		count++
+	var points []metricDataPoint
+	for _, val := range parsed.Response.Values {
+		points = append(points, val.DataPoints...)
 	}
-	return count, nil
+	return points, string(rawResp), nil
+}
+
+func normalizeMetricDate(ts string) string {
+	if len(ts) >= 10 {
+		return ts[:10]
+	}
+	return ""
+}
+
+func normalizeRetentionPct(val float64) float64 {
+	if val > 0 && val <= 1.0 {
+		return val * 100.0
+	}
+	return val
 }
 
 // StartBackgroundWorker periodically refreshes analytics snapshots when ROBLOX_OPEN_CLOUD_KEY_ANALYTICS is set.
