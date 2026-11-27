@@ -119,8 +119,9 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
       { date: string; dau: number; revenue: number; d1Sum: number; d7Sum: number; n: number }
     >();
     for (const r of rows) {
-      const cur = map.get(r.metric_date) || {
-        date: r.metric_date,
+      const dateKey = r.metric_date.slice(0, 10);
+      const cur = map.get(dateKey) || {
+        date: dateKey,
         dau: 0,
         revenue: 0,
         d1Sum: 0,
@@ -132,10 +133,44 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
       cur.d1Sum += r.retention_d1;
       cur.d7Sum += r.retention_d7;
       cur.n += 1;
-      map.set(r.metric_date, cur);
+      map.set(dateKey, cur);
     }
     return Array.from(map.values()).sort((a, b) => a.date.localeCompare(b.date));
   }, [rows]);
+
+  const perGameBreakdown = useMemo(() => {
+    const nameById = new Map(projects.map((p) => [p.id, p.name]));
+    const map = new Map<
+      string,
+      {
+        projectId: string;
+        name: string;
+        days: number;
+        dau: number;
+        d1Sum: number;
+        d7Sum: number;
+        revenue: number;
+      }
+    >();
+    for (const r of rows) {
+      const cur = map.get(r.project_id) || {
+        projectId: r.project_id,
+        name: nameById.get(r.project_id) || r.project_id,
+        days: 0,
+        dau: 0,
+        d1Sum: 0,
+        d7Sum: 0,
+        revenue: 0,
+      };
+      cur.days += 1;
+      cur.dau += r.dau;
+      cur.d1Sum += r.retention_d1;
+      cur.d7Sum += r.retention_d7;
+      cur.revenue += r.revenue_robux;
+      map.set(r.project_id, cur);
+    }
+    return Array.from(map.values()).sort((a, b) => b.dau - a.dau);
+  }, [rows, projects]);
 
   const handleSync = async (mode: 'open-cloud' | 'seed-demo') => {
     setBusy(true);
@@ -366,17 +401,66 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
 
       {/* Charts */}
       <div className="grid grid-cols-1 gap-4 lg:grid-cols-2">
-        <MiniBarChart
+        <AnalyticsBarChart
           title="DAU Diario (Usuarios Activos)"
-          data={dailySeries.map((d) => ({ label: d.date.slice(5), value: d.dau }))}
+          data={dailySeries.map((d) => ({ date: d.date, value: d.dau }))}
           barColor="#818cf8"
+          valueFormatter={(v) => v.toLocaleString('es-AR')}
+          unitLabel="DAU"
+          emptyZeroNote="Sin usuarios activos registrados en esta ventana."
         />
-        <MiniBarChart
+        <AnalyticsBarChart
           title="Ingresos Diarios (Robux)"
-          data={dailySeries.map((d) => ({ label: d.date.slice(5), value: d.revenue }))}
+          data={dailySeries.map((d) => ({ date: d.date, value: d.revenue }))}
           barColor="#34d399"
+          valueFormatter={(v) => `R$ ${v.toLocaleString('es-AR')}`}
+          unitLabel="Robux"
+          emptyZeroNote="Sin ingresos registrados en esta ventana."
         />
       </div>
+
+      {/* Per-game breakdown */}
+      {perGameBreakdown.length > 0 && (
+        <section className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
+          <h3 className="mb-3 text-sm font-semibold text-zinc-100">
+            Desglose por Juego ({perGameBreakdown.length})
+          </h3>
+          <div className="overflow-x-auto">
+            <table className="w-full text-left text-xs">
+              <thead>
+                <tr className="border-b border-zinc-800 text-[11px] uppercase tracking-wider text-zinc-400">
+                  <th className="pb-2 pr-4 font-medium">Juego</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Días</th>
+                  <th className="pb-2 pr-4 text-right font-medium">DAU Total</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Retención D1</th>
+                  <th className="pb-2 pr-4 text-right font-medium">Retención D7</th>
+                  <th className="pb-2 text-right font-medium">Ingresos</th>
+                </tr>
+              </thead>
+              <tbody className="divide-y divide-zinc-800/70">
+                {perGameBreakdown.map((g) => (
+                  <tr key={g.projectId} className="hover:bg-zinc-950/50">
+                    <td className="py-2 pr-4 font-medium text-zinc-100">{g.name}</td>
+                    <td className="py-2 pr-4 text-right font-mono text-zinc-400">{g.days}</td>
+                    <td className="py-2 pr-4 text-right font-mono text-indigo-300">
+                      {g.dau.toLocaleString('es-AR')}
+                    </td>
+                    <td className="py-2 pr-4 text-right font-mono text-emerald-300">
+                      {(g.d1Sum / g.days).toFixed(1)}%
+                    </td>
+                    <td className="py-2 pr-4 text-right font-mono text-cyan-300">
+                      {(g.d7Sum / g.days).toFixed(1)}%
+                    </td>
+                    <td className="py-2 text-right font-mono text-amber-300">
+                      R$ {g.revenue.toLocaleString('es-AR')}
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </section>
+      )}
 
       {/* Telemetry Batch Section */}
       <div className="grid grid-cols-1 gap-6 xl:grid-cols-12">
@@ -470,61 +554,207 @@ function KpiCard({
   );
 }
 
-function MiniBarChart({
+const shortDateFmt = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit',
+  month: 'short',
+  timeZone: 'UTC',
+});
+
+const fullDateFmt = new Intl.DateTimeFormat('es-AR', {
+  day: '2-digit',
+  month: 'short',
+  year: 'numeric',
+  timeZone: 'UTC',
+});
+
+function parseUTCDate(iso: string): Date | null {
+  const day = iso.slice(0, 10);
+  const d = new Date(`${day}T00:00:00Z`);
+  return Number.isNaN(d.getTime()) ? null : d;
+}
+
+function formatShortDate(iso: string): string {
+  const d = parseUTCDate(iso);
+  return d ? shortDateFmt.format(d).replace('.', '') : iso.slice(0, 10);
+}
+
+function formatFullDate(iso: string): string {
+  const d = parseUTCDate(iso);
+  return d ? fullDateFmt.format(d).replace('.', '') : iso.slice(0, 10);
+}
+
+function AnalyticsBarChart({
   title,
   data,
   barColor,
+  valueFormatter,
+  unitLabel,
+  emptyZeroNote,
 }: {
   title: string;
-  data: { label: string; value: number }[];
+  data: { date: string; value: number }[];
   barColor: string;
+  valueFormatter: (v: number) => string;
+  unitLabel: string;
+  emptyZeroNote: string;
 }) {
-  const maxVal = Math.max(1, ...data.map((d) => d.value));
+  const [hoveredIdx, setHoveredIdx] = useState<number | null>(null);
+
+  const realMax = data.reduce((acc, d) => (d.value > acc ? d.value : acc), 0);
+  const scaleMax = realMax > 0 ? realMax : 1;
+
+  // Chart geometry inside SVG viewBox
+  const width = 620;
+  const height = 210;
+  const padLeft = 44;
+  const padRight = 14;
+  const padTop = 22;
+  const padBottom = 30;
+  const plotW = width - padLeft - padRight;
+  const plotH = height - padTop - padBottom;
+
+  const yTicks =
+    realMax > 0
+      ? [
+          { value: realMax, y: padTop },
+          { value: Math.round(realMax / 2), y: padTop + plotH / 2 },
+          { value: 0, y: padTop + plotH },
+        ]
+      : [{ value: 0, y: padTop + plotH }];
+
+  const labelStep = data.length > 16 ? Math.ceil(data.length / 8) : 1;
+  const hovered = hoveredIdx !== null ? data[hoveredIdx] : null;
+
   return (
     <div className="rounded-xl border border-zinc-800 bg-zinc-900/60 p-4">
-      <div className="mb-3 flex items-center justify-between">
+      <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
         <h3 className="text-sm font-semibold text-zinc-100">{title}</h3>
-        {data.length > 0 && (
-          <span className="font-mono text-xs text-zinc-400">
-            Máx: {maxVal.toLocaleString()}
-          </span>
-        )}
+        <div className="flex items-center gap-3 font-mono text-xs">
+          {hovered ? (
+            <span className="rounded-md border border-zinc-700 bg-zinc-950 px-2 py-0.5 text-zinc-100">
+              {formatFullDate(hovered.date)} ·{' '}
+              <strong style={{ color: barColor }}>{valueFormatter(hovered.value)}</strong>{' '}
+              <span className="text-zinc-500">{unitLabel}</span>
+            </span>
+          ) : (
+            data.length > 0 && (
+              <span className="text-zinc-400">Máx: {valueFormatter(realMax)}</span>
+            )
+          )}
+        </div>
       </div>
+
       {data.length === 0 ? (
-        <div className="flex h-40 items-center justify-center rounded-lg border border-dashed border-zinc-800 text-xs text-zinc-500">
-          Sin datos aún. Pulsa "Generar Datos Demo" o "Sync Open Cloud".
+        <div className="flex h-48 items-center justify-center rounded-lg border border-dashed border-zinc-800 text-xs text-zinc-500">
+          Sin datos aún. Pulsa "Sync Open Cloud" o "Generar Datos Demo".
         </div>
       ) : (
-        <div className="space-y-1.5">
-          <svg viewBox="0 0 600 160" className="h-40 w-full overflow-visible">
+        <div className="relative">
+          <svg
+            viewBox={`0 0 ${width} ${height}`}
+            className="h-52 w-full select-none overflow-visible"
+            onMouseLeave={() => setHoveredIdx(null)}
+          >
+            {/* Horizontal gridlines + Y labels */}
+            {yTicks.map((tick, i) => (
+              <g key={`${tick.value}-${i}`}>
+                <line
+                  x1={padLeft}
+                  x2={width - padRight}
+                  y1={tick.y}
+                  y2={tick.y}
+                  stroke="#27272a"
+                  strokeDasharray={tick.value === 0 ? undefined : '3 3'}
+                />
+                <text
+                  x={padLeft - 8}
+                  y={tick.y + 4}
+                  textAnchor="end"
+                  fill="#71717a"
+                  fontSize={10}
+                  fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                >
+                  {tick.value.toLocaleString('es-AR')}
+                </text>
+              </g>
+            ))}
+
+            {/* Bars + Value labels + X-axis date labels */}
             {data.map((pt, idx) => {
-              const slotW = 600 / data.length;
-              const barW = Math.max(6, slotW * 0.65);
-              const barH = Math.max(4, (pt.value / maxVal) * 135);
-              const x = idx * slotW + (slotW - barW) / 2;
-              const y = 145 - barH;
+              const slotW = plotW / data.length;
+              const barW = Math.min(44, Math.max(8, slotW * 0.55));
+              const cx = padLeft + idx * slotW + slotW / 2;
+              const x = cx - barW / 2;
+              const isZero = pt.value <= 0;
+              const barH = isZero ? 2 : Math.max(4, (pt.value / scaleMax) * plotH);
+              const y = padTop + plotH - barH;
+              const isHovered = hoveredIdx === idx;
+              const showXLabel = idx % labelStep === 0 || idx === data.length - 1;
+
               return (
-                <g key={pt.label}>
+                <g
+                  key={pt.date}
+                  onMouseEnter={() => setHoveredIdx(idx)}
+                  className="cursor-pointer"
+                >
+                  {/* Full-height invisible hover column */}
+                  <rect
+                    x={padLeft + idx * slotW}
+                    y={padTop}
+                    width={slotW}
+                    height={plotH + padBottom}
+                    fill={isHovered ? '#27272a' : 'transparent'}
+                    fillOpacity={isHovered ? 0.35 : 0}
+                    rx={4}
+                  />
+
+                  {/* Bar */}
                   <rect
                     x={x}
                     y={y}
                     width={barW}
                     height={barH}
-                    rx={3}
+                    rx={isZero ? 1 : 4}
                     fill={barColor}
-                    fillOpacity={0.85}
-                  >
-                    <title>{`${pt.label}: ${pt.value.toLocaleString()}`}</title>
-                  </rect>
+                    fillOpacity={isZero ? 0.25 : isHovered ? 1 : 0.85}
+                  />
+
+                  {/* Value above bar */}
+                  {(data.length <= 16 || isHovered) && (
+                    <text
+                      x={cx}
+                      y={Math.max(12, y - 6)}
+                      textAnchor="middle"
+                      fill={isZero ? '#52525b' : isHovered ? '#fafafa' : '#a1a1aa'}
+                      fontSize={10}
+                      fontWeight={isHovered ? 600 : 400}
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    >
+                      {pt.value.toLocaleString('es-AR')}
+                    </text>
+                  )}
+
+                  {/* X-axis formatted date */}
+                  {showXLabel && (
+                    <text
+                      x={cx}
+                      y={padTop + plotH + 18}
+                      textAnchor="middle"
+                      fill={isHovered ? '#e4e4e7' : '#71717a'}
+                      fontSize={10}
+                      fontFamily="ui-monospace, SFMono-Regular, Menlo, monospace"
+                    >
+                      {formatShortDate(pt.date)}
+                    </text>
+                  )}
                 </g>
               );
             })}
           </svg>
-          <div className="flex justify-between font-mono text-[10px] text-zinc-500">
-            <span>{data[0]?.label}</span>
-            <span>{data[Math.floor(data.length / 2)]?.label}</span>
-            <span>{data[data.length - 1]?.label}</span>
-          </div>
+
+          {realMax === 0 && (
+            <div className="mt-1 text-center text-[11px] text-zinc-500">{emptyZeroNote}</div>
+          )}
         </div>
       )}
     </div>

@@ -610,6 +610,9 @@ ORDER BY metric_date ASC;
 		if err := rows.Scan(&r.ProjectID, &r.MetricDate, &r.DAU, &r.RetentionD1, &r.RetentionD7, &r.RevenueRobux, &r.RawPayloadJSON); err != nil {
 			return nil, err
 		}
+		if len(r.MetricDate) >= 10 {
+			r.MetricDate = r.MetricDate[:10]
+		}
 		out = append(out, r)
 	}
 	return out, rows.Err()
