@@ -2,10 +2,18 @@ ROOT_DIR ?= $(HOME)
 PORT ?= 8090
 DB_PATH ?= ./data/control_tower.db
 
-.PHONY: dev-backend dev-frontend build test
+.PHONY: start run start-open dev-backend dev-frontend build test
+
+start:
+	./start.sh --port $(PORT) --root "$(ROOT_DIR)"
+
+run: start
+
+start-open:
+	./start.sh --open --port $(PORT) --root "$(ROOT_DIR)"
 
 dev-backend:
-	cd backend && go run ./cmd/server -root "$(ROOT_DIR)" -port $(PORT) -db ../data/control_tower.db
+	cd backend && go run ./cmd/server -root "$(ROOT_DIR)" -port $(PORT) -db ../data/control_tower.db -harness-core ../harness-core -ci-templates ../ci-templates
 
 dev-frontend:
 	cd frontend && npm run dev
