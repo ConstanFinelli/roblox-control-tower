@@ -1,0 +1,161 @@
+package main
+
+import (
+	"context"
+	"flag"
+	"log"
+	"net/http"
+	"os"
+	"os/signal"
+	"path/filepath"
+	"sync"
+	"syscall"
+	"time"
+
+	"roblox-control-tower/backend/internal/analytics"
+	"roblox-control-tower/backend/internal/api"
+	"roblox-control-tower/backend/internal/db"
+	"roblox-control-tower/backend/internal/models"
+	"roblox-control-tower/backend/internal/scanner"
+	"roblox-control-tower/backend/internal/watcher"
+)
+
+func main() {
+	homeDir, _ := os.UserHomeDir()
+	defaultRoot := envOrDefault("CONTROL_TOWER_ROOT", homeDir)
+	defaultPort := envOrDefault("CONTROL_TOWER_PORT", "8090")
+	defaultDB := envOrDefault("CONTROL_TOWER_DB", "./data/control_tower.db")
+	defaultStatic := envOrDefault("CONTROL_TOWER_STATIC", "./frontend/dist")
+	defaultCore := envOrDefault("CONTROL_TOWER_HARNESS_CORE", "./harness-core")
+	defaultCI := envOrDefault("CONTROL_TOWER_CI_TEMPLATES", "./ci-templates")
+
+	rootDir := flag.String("root", defaultRoot, "Root directory containing Roblox game repositories")
+	port := flag.String("port", defaultPort, "HTTP/WebSocket listen port")
+	dbPath := flag.String("db", defaultDB, "SQLite database file path")
+	staticDir := flag.String("static", defaultStatic, "Optional frontend static bundle directory")
+	coreDir := flag.String("harness-core", defaultCore, "Path to harness-core template directory")
+	ciDir := flag.String("ci-templates", defaultCI, "Path to ci-templates directory")
+	flag.Parse()
+
+	absRoot, err := filepath.Abs(*rootDir)
+	if err != nil {
+		log.Fatalf("invalid root directory: %v", err)
+	}
+	absCore, _ := filepath.Abs(*coreDir)
+	absCI, _ := filepath.Abs(*ciDir)
+
+	store, err := db.Open(*dbPath)
+	if err != nil {
+		log.Fatalf("failed to open sqlite db: %v", err)
+	}
+	defer store.Close()
+
+	var scanMu sync.Mutex
+	var w *watcher.Watcher
+	var srv *api.Server
+
+	scanAll := func() ([]models.ProjectSummary, error) {
+		scanMu.Lock()
+		defer scanMu.Unlock()
+
+		dirs, err := scanner.DiscoverProjects(absRoot)
+		if err != nil {
+			return nil, err
+		}
+
+		activeIDs := make([]string, 0, len(dirs))
+		targets := make([]watcher.ProjectWatchTarget, 0, len(dirs))
+
+		for _, dir := range dirs {
+			proj, st, err := scanner.ScanProject(dir)
+			if err != nil {
+				log.Printf("[scan] error scanning %s: %v", dir, err)
+				continue
+			}
+			if err := store.UpsertProject(proj); err != nil {
+				log.Printf("[db] upsert project %s: %v", proj.ID, err)
+				continue
+			}
+			if err := store.UpsertProjectState(st); err != nil {
+				log.Printf("[db] upsert state %s: %v", proj.ID, err)
+				continue
+			}
+			activeIDs = append(activeIDs, proj.ID)
+			targets = append(targets, watcher.ProjectWatchTarget{ID: proj.ID, Path: proj.LocalPath})
+		}
+
+		if len(activeIDs) > 0 {
+			_ = store.PruneMissingProjects(activeIDs)
+		}
+		if w != nil {
+			w.SyncTargets(targets)
+		}
+		return store.ListProjectSummaries()
+	}
+
+	w, err = watcher.New(300*time.Millisecond, func(projectID string) {
+		summary, err := store.GetProjectSummary(projectID)
+		if err != nil || summary == nil {
+			_, _ = scanAll()
+			if srv != nil {
+				srv.Broadcast("scan_completed", "")
+			}
+			return
+		}
+		proj, st, err := scanner.ScanProject(summary.LocalPath)
+		if err != nil {
+			log.Printf("[watcher] rescan %s: %v", projectID, err)
+			return
+		}
+		_ = store.UpsertProject(proj)
+		_ = store.UpsertProjectState(st)
+		if srv != nil {
+			srv.Broadcast("project_updated", projectID)
+		}
+	})
+	if err != nil {
+		log.Fatalf("failed to create watcher: %v", err)
+	}
+
+	srv = api.NewServer(store, absRoot, *staticDir, absCore, absCI, scanAll)
+
+	initialProjects, err := scanAll()
+	if err != nil {
+		log.Printf("[scan] initial scan warning: %v", err)
+	} else {
+		log.Printf("[scan] discovered %d project(s) under %s", len(initialProjects), absRoot)
+	}
+
+	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
+	defer stop()
+
+	go w.Run(ctx)
+	go analytics.StartBackgroundWorker(ctx, store, 6*time.Hour, func() {
+		srv.Broadcast("analytics_updated", "")
+	})
+
+	httpServer := &http.Server{
+		Addr:              ":" + *port,
+		Handler:           srv.Handler(),
+		ReadHeaderTimeout: 5 * time.Second,
+	}
+
+	go func() {
+		<-ctx.Done()
+		shutdownCtx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+		defer cancel()
+		_ = httpServer.Shutdown(shutdownCtx)
+	}()
+
+	log.Printf("Roblox Control Tower listening on http://localhost:%s", *port)
+	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
+		log.Fatalf("http server error: %v", err)
+	}
+}
+
+func envOrDefault(key, fallback string) string {
+	if val := os.Getenv(key); val != "" {
+		return val
+	}
+	return fallback
+}

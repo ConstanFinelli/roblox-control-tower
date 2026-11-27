@@ -1,0 +1,357 @@
+package models
+
+import "time"
+
+// Checks mirrors the check fields of .agents/state.json (Harness v1.2).
+type Checks struct {
+	StrictScripts     string `json:"strict_scripts"`
+	Stylua            string `json:"stylua"`
+	LuauLSP           string `json:"luau_lsp"`
+	DeprecatedAPIScan string `json:"deprecated_api_scan"`
+	RojoBuild         string `json:"rojo_build"`
+	MobileAudit       string `json:"mobile_audit"`
+	PlaytestMCP       string `json:"playtest_mcp"`
+}
+
+// Artifacts references the key documents produced during a harness iteration.
+type Artifacts struct {
+	Plan            string `json:"plan,omitempty"`
+	Interfaces      string `json:"interfaces,omitempty"`
+	BuildReport     string `json:"build_report,omitempty"`
+	MobileAudit     string `json:"mobile_audit,omitempty"`
+	PlaytestReport  string `json:"playtest_report,omitempty"`
+	IterationReport string `json:"iteration_report,omitempty"`
+}
+
+// RobloxIDs stores Roblox identifiers configured for a project.
+type RobloxIDs struct {
+	UniverseID     string `json:"universe_id,omitempty"`
+	StagingPlaceID string `json:"staging_place_id,omitempty"`
+	ProdPlaceID    string `json:"prod_place_id,omitempty"`
+}
+
+// Project corresponds to a row in the projects table.
+type Project struct {
+	ID               string    `json:"id"`
+	Name             string    `json:"name"`
+	Genre            string    `json:"genre,omitempty"`
+	LocalPath        string    `json:"local_path"`
+	GitRemoteURL     string    `json:"git_remote_url,omitempty"`
+	HarnessVersion   string    `json:"harness_version"`
+	RobloxUniverseID string    `json:"roblox_universe_id,omitempty"`
+	StagingPlaceID   string    `json:"staging_place_id,omitempty"`
+	ProdPlaceID      string    `json:"prod_place_id,omitempty"`
+	BuildMode        string    `json:"build_mode"`
+	LastScannedAt    time.Time `json:"last_scanned_at"`
+}
+
+// ProjectState corresponds to a row in the project_states table.
+type ProjectState struct {
+	ProjectID      string    `json:"project_id"`
+	Iteration      int       `json:"iteration"`
+	Phase          string    `json:"phase"`
+	PhaseLabel     string    `json:"phase_label"`
+	PendingGate    string    `json:"pending_gate,omitempty"`
+	StateSource    string    `json:"state_source"` // "state.json" or "inferred"
+	ContractsFrozen bool     `json:"contracts_frozen"`
+	SchemaVersion  int       `json:"schema_version"`
+	Checks         Checks    `json:"checks"`
+	Artifacts      Artifacts `json:"artifacts"`
+	GitBranch      string    `json:"git_branch,omitempty"`
+	GitDirty       bool      `json:"git_dirty"`
+	DirtyFiles     int       `json:"dirty_files"`
+	UnpushedCommits int      `json:"unpushed_commits"`
+	LastCommitSHA  string    `json:"last_commit_sha,omitempty"`
+	LastCommitMsg  string    `json:"last_commit_msg,omitempty"`
+	UpdatedBySkill string    `json:"updated_by_skill,omitempty"`
+	UpdatedAt      time.Time `json:"updated_at"`
+}
+
+// GateEvent corresponds to a row in the gate_events table.
+type GateEvent struct {
+	ID        int64      `json:"id"`
+	ProjectID string     `json:"project_id"`
+	Iteration int        `json:"iteration"`
+	GateName  string     `json:"gate_name"`
+	Status    string     `json:"status"` // "pending" | "approved" | "rejected"
+	Notes     string     `json:"notes,omitempty"`
+	DecidedAt *time.Time `json:"decided_at,omitempty"`
+}
+
+// Deployment corresponds to a row in the deployments table.
+type Deployment struct {
+	ID               int64      `json:"id"`
+	ProjectID        string     `json:"project_id"`
+	Environment      string     `json:"environment"`
+	VersionTag       string     `json:"version_tag,omitempty"`
+	GitCommitSHA     string     `json:"git_commit_sha"`
+	RobloxRevisionID string     `json:"roblox_revision_id,omitempty"`
+	Status           string     `json:"status"`
+	TriggeredAt      time.Time  `json:"triggered_at"`
+	FinishedAt       *time.Time `json:"finished_at,omitempty"`
+}
+
+// DocEntry describes a Markdown document under a project's docs/ folder.
+type DocEntry struct {
+	Path     string    `json:"path"`
+	Name     string    `json:"name"`
+	Category string    `json:"category"`
+	ModTime  time.Time `json:"mod_time"`
+}
+
+// ScreenshotEntry describes a QA screenshot image under docs/qa/.
+type ScreenshotEntry struct {
+	Path    string    `json:"path"`
+	Name    string    `json:"name"`
+	ModTime time.Time `json:"mod_time"`
+}
+
+// ProjectSummary combines a Project with its current ProjectState and effective gate status.
+type ProjectSummary struct {
+	Project
+	State            ProjectState `json:"state"`
+	LatestGateDecision *GateEvent `json:"latest_gate_decision,omitempty"`
+}
+
+// ProjectDetail extends ProjectSummary with docs, screenshots, and gate history.
+type ProjectDetail struct {
+	ProjectSummary
+	Docs        []DocEntry        `json:"docs"`
+	Screenshots []ScreenshotEntry `json:"screenshots"`
+	GateHistory []GateEvent       `json:"gate_history"`
+}
+
+// GateInboxItem represents an actionable gate item in the Gate Inbox queue.
+type GateInboxItem struct {
+	ProjectID      string            `json:"project_id"`
+	ProjectName    string            `json:"project_name"`
+	HarnessVersion string            `json:"harness_version"`
+	StateSource    string            `json:"state_source"`
+	Iteration      int               `json:"iteration"`
+	Phase          string            `json:"phase"`
+	GateName       string            `json:"gate_name"`
+	Status         string            `json:"status"` // "pending" | "approved" | "rejected"
+	Artifacts      Artifacts         `json:"artifacts"`
+	Checks         Checks            `json:"checks"`
+	Screenshots    []ScreenshotEntry `json:"screenshots"`
+	LastDecision   *GateEvent        `json:"last_decision,omitempty"`
+	UpdatedAt      time.Time         `json:"updated_at"`
+}
+
+// GateDecisionRequest is the JSON payload for POST /api/projects/{id}/gates.
+type GateDecisionRequest struct {
+	Iteration int    `json:"iteration"`
+	GateName  string `json:"gate_name"`
+	Status    string `json:"status"`
+	Notes     string `json:"notes"`
+}
+
+// SyncFileDiff describes the diff status of a single harness template file.
+type SyncFileDiff struct {
+	Path   string `json:"path"`
+	Status string `json:"status"` // "added" | "modified" | "unchanged"
+	Diff   string `json:"diff,omitempty"`
+}
+
+// SyncPlan summarizes how a project compares to harness-core.
+type SyncPlan struct {
+	ProjectID      string         `json:"project_id"`
+	ProjectName    string         `json:"project_name"`
+	CurrentVersion string         `json:"current_version"`
+	CoreVersion    string         `json:"core_version"`
+	AddedCount     int            `json:"added_count"`
+	ModifiedCount  int            `json:"modified_count"`
+	UnchangedCount int            `json:"unchanged_count"`
+	ProtectedFiles []string       `json:"protected_files"`
+	Files          []SyncFileDiff `json:"files"`
+}
+
+// HarnessProjectStatus provides an overview row for GET /api/harness/status.
+type HarnessProjectStatus struct {
+	ProjectID      string `json:"project_id"`
+	ProjectName    string `json:"project_name"`
+	CurrentVersion string `json:"current_version"`
+	StateSource    string `json:"state_source"`
+	AddedCount     int    `json:"added_count"`
+	ModifiedCount  int    `json:"modified_count"`
+	UnchangedCount int    `json:"unchanged_count"`
+	UpToDate       bool   `json:"up_to_date"`
+}
+
+// SyncApplyRequest configures how Template Sync is applied to a project.
+type SyncApplyRequest struct {
+	CreateBranch bool `json:"create_branch"`
+}
+
+// SyncApplyResult reports which files were updated by Template Sync.
+type SyncApplyResult struct {
+	ProjectID        string   `json:"project_id"`
+	CoreVersion      string   `json:"core_version"`
+	BranchCreated    string   `json:"branch_created,omitempty"`
+	UpdatedFiles     []string `json:"updated_files"`
+	SkippedProtected []string `json:"skipped_protected"`
+}
+
+// ScaffoldRequest defines parameters for generating a new Roblox game repository.
+type ScaffoldRequest struct {
+	Slug         string `json:"slug"`
+	DisplayName  string `json:"display_name"`
+	Genre        string `json:"genre"`
+	BuildMode    string `json:"build_mode"` // "code-only" | "map-injection"
+	InitGit      bool   `json:"init_git"`
+	RunRojoBuild bool   `json:"run_rojo_build"`
+	IncludeCI    bool   `json:"include_ci"`
+}
+
+// ScaffoldResult returns the created repository paths and verification status.
+type ScaffoldResult struct {
+	ProjectID       string   `json:"project_id"`
+	LocalPath       string   `json:"local_path"`
+	FilesCreated    []string `json:"files_created"`
+	GitInitialized  bool     `json:"git_initialized"`
+	RojoBuildStatus string   `json:"rojo_build_status"` // "pass" | "fail" | "skipped"
+	RojoBuildOutput string   `json:"rojo_build_output,omitempty"`
+}
+
+// GitPushRequest requires explicit human confirmation before running git push.
+type GitPushRequest struct {
+	Confirm bool `json:"confirm"`
+}
+
+// GitPushResult captures the result of an authorized git push.
+type GitPushResult struct {
+	Branch string `json:"branch"`
+	Output string `json:"output"`
+	Pushed bool   `json:"pushed"`
+}
+
+// DeployRequest triggers a Rojo build and optional Open Cloud upload.
+type DeployRequest struct {
+	Environment string `json:"environment"` // "staging" | "production"
+	VersionTag  string `json:"version_tag"`
+	DryRun      bool   `json:"dry_run"`
+	Confirm     bool   `json:"confirm"`
+}
+
+// DeployResult summarizes a deployment execution.
+type DeployResult struct {
+	Deployment  Deployment `json:"deployment"`
+	DryRun      bool       `json:"dry_run"`
+	BuildOutput string     `json:"build_output,omitempty"`
+	Message     string     `json:"message"`
+}
+
+// CITemplateFile represents a template inside ci-templates/.
+type CITemplateFile struct {
+	Name    string `json:"name"`
+	Content string `json:"content"`
+}
+
+// AnalyticsDaily mirrors a cached row in analytics_daily.
+type AnalyticsDaily struct {
+	ProjectID      string  `json:"project_id"`
+	MetricDate     string  `json:"metric_date"` // YYYY-MM-DD
+	DAU            int     `json:"dau"`
+	RetentionD1    float64 `json:"retention_d1"`
+	RetentionD7    float64 `json:"retention_d7"`
+	RevenueRobux   int     `json:"revenue_robux"`
+	RawPayloadJSON string  `json:"raw_payload_json,omitempty"`
+}
+
+// AnalyticsSummary aggregates daily metrics across the requested window.
+type AnalyticsSummary struct {
+	TotalDAU          int     `json:"total_dau"`
+	AvgRetentionD1    float64 `json:"avg_retention_d1"`
+	AvgRetentionD7    float64 `json:"avg_retention_d7"`
+	TotalRevenueRobux int     `json:"total_revenue_robux"`
+	DaysCount         int     `json:"days_count"`
+}
+
+// AnalyticsSyncRequest configures POST /api/analytics/sync.
+type AnalyticsSyncRequest struct {
+	Mode string `json:"mode"` // "open-cloud" | "seed-demo"
+	Days int    `json:"days"`
+}
+
+// TelemetryEventInput is a single batched event sent by HttpService from a Roblox game server.
+type TelemetryEventInput struct {
+	EventName   string         `json:"event_name"`
+	PlayerCount int            `json:"player_count"`
+	Payload     map[string]any `json:"payload,omitempty"`
+}
+
+// TelemetryBatchRequest is the payload for POST /api/telemetry/ingest.
+type TelemetryBatchRequest struct {
+	ProjectID string                `json:"project_id"`
+	ServerID  string                `json:"server_id"`
+	Events    []TelemetryEventInput `json:"events"`
+}
+
+// TelemetryEvent corresponds to a row in telemetry_events.
+type TelemetryEvent struct {
+	ID          int64     `json:"id"`
+	ProjectID   string    `json:"project_id"`
+	ServerID    string    `json:"server_id"`
+	EventName   string    `json:"event_name"`
+	PlayerCount int       `json:"player_count"`
+	PayloadJSON string    `json:"payload_json"`
+	ReceivedAt  time.Time `json:"received_at"`
+}
+
+// LiveOpsAudit records every Live-Ops action (dry-run or live) executed from the Control Tower.
+type LiveOpsAudit struct {
+	ID              int64     `json:"id"`
+	ProjectID       string    `json:"project_id"`
+	ActionType      string    `json:"action_type"` // "broadcast" | "datastore_get" | "datastore_set" | "user_restriction"
+	Target          string    `json:"target"`
+	PayloadJSON     string    `json:"payload_json"`
+	DryRun          bool      `json:"dry_run"`
+	Status          string    `json:"status"` // "success" | "failed"
+	ResponseSummary string    `json:"response_summary"`
+	ExecutedAt      time.Time `json:"executed_at"`
+}
+
+// BroadcastRequest triggers Open Cloud MessagingService publishMessage.
+type BroadcastRequest struct {
+	Topic   string `json:"topic"`
+	Message string `json:"message"`
+	DryRun  bool   `json:"dry_run"`
+	Confirm bool   `json:"confirm"`
+}
+
+// DataStoreGetRequest reads an entry via Open Cloud DataStores v2.
+type DataStoreGetRequest struct {
+	DataStoreName string `json:"data_store_name"`
+	Scope         string `json:"scope"`
+	EntryKey      string `json:"entry_key"`
+	DryRun        bool   `json:"dry_run"`
+}
+
+// DataStoreSetRequest updates an entry via Open Cloud DataStores v2.
+type DataStoreSetRequest struct {
+	DataStoreName string `json:"data_store_name"`
+	Scope         string `json:"scope"`
+	EntryKey      string `json:"entry_key"`
+	ValueJSON     string `json:"value_json"`
+	DryRun        bool   `json:"dry_run"`
+	Confirm       bool   `json:"confirm"`
+}
+
+// UserRestrictionRequest applies or lifts a ban via Open Cloud User Restrictions API.
+type UserRestrictionRequest struct {
+	UserID          string `json:"user_id"`
+	Active          bool   `json:"active"`
+	DisplayReason   string `json:"display_reason"`
+	PrivateReason   string `json:"private_reason"`
+	DurationSeconds int    `json:"duration_seconds"`
+	DryRun          bool   `json:"dry_run"`
+	Confirm         bool   `json:"confirm"`
+}
+
+// LiveOpsActionResult wraps the audit entry and any returned data payload.
+type LiveOpsActionResult struct {
+	Audit   LiveOpsAudit `json:"audit"`
+	Data    any          `json:"data,omitempty"`
+	Message string       `json:"message"`
+}
+
