@@ -1,0 +1,190 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://roblox-control-tower.local/schemas/harness-v1.2-state.json",
+  "title": "Roblox Harness v1.2 Project State",
+  "description": "Structured iteration, phase, gate, and check state emitted by harness skills into .agents/state.json.",
+  "type": "object",
+  "required": [
+    "project_id",
+    "project_name",
+    "harness_version",
+    "iteration",
+    "phase",
+    "checks",
+    "updated_at"
+  ],
+  "additionalProperties": true,
+  "properties": {
+    "project_id": {
+      "type": "string",
+      "minLength": 1,
+      "pattern": "^[a-z0-9][a-z0-9_-]*$"
+    },
+    "project_name": {
+      "type": "string",
+      "minLength": 1
+    },
+    "harness_version": {
+      "type": "string",
+      "minLength": 1
+    },
+    "iteration": {
+      "type": "integer",
+      "minimum": 0
+    },
+    "phase": {
+      "type": "string",
+      "enum": [
+        "1-planning",
+        "2-freeze",
+        "3a-execution",
+        "3b-mobile-audit",
+        "4-qa",
+        "4b-commit",
+        "5-report",
+        "idle"
+      ]
+    },
+    "phase_label": {
+      "type": "string"
+    },
+    "pending_gate": {
+      "type": [
+        "string",
+        "null"
+      ],
+      "enum": [
+        "planning",
+        "interface-freeze",
+        "integration",
+        "monetization",
+        "push-approval",
+        null
+      ]
+    },
+    "contracts_frozen": {
+      "type": "boolean"
+    },
+    "schema_version": {
+      "type": [
+        "integer",
+        "null"
+      ],
+      "minimum": 0
+    },
+    "roblox": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "universe_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "staging_place_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "prod_place_id": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "checks": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "strict_scripts": {
+          "type": "string"
+        },
+        "stylua": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "luau_lsp": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "deprecated_api_scan": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "rojo_build": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "mobile_audit": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "playtest_mcp": {
+          "$ref": "#/$defs/checkStatus"
+        }
+      }
+    },
+    "artifacts": {
+      "type": "object",
+      "additionalProperties": true,
+      "properties": {
+        "plan": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "interfaces": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "build_report": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "mobile_audit": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "playtest_report": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "iteration_report": {
+          "type": [
+            "string",
+            "null"
+          ]
+        }
+      }
+    },
+    "updated_at": {
+      "type": "string",
+      "format": "date-time"
+    },
+    "updated_by_skill": {
+      "type": [
+        "string",
+        "null"
+      ]
+    }
+  },
+  "$defs": {
+    "checkStatus": {
+      "type": "string",
+      "enum": [
+        "pass",
+        "fail",
+        "pending",
+        "skipped"
+      ]
+    }
+  }
+}
