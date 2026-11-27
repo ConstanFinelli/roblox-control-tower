@@ -7,9 +7,8 @@ import (
 	"errors"
 	"fmt"
 	"io"
-	"mime/multipart"
 	"net/http"
-	"net/textproto"
+	"net/url"
 	"os"
 	"os/exec"
 	"path/filepath"
@@ -19,6 +18,9 @@ import (
 	"roblox-control-tower/backend/internal/db"
 	"roblox-control-tower/backend/internal/models"
 )
+
+// DefaultOpenCloudBaseURL is the base URL for Roblox Open Cloud APIs.
+var DefaultOpenCloudBaseURL = "https://apis.roblox.com"
 
 // GitPush executes git push in projectPath after explicit human authorization.
 func GitPush(projectPath string) (models.GitPushResult, error) {
@@ -51,7 +53,7 @@ func GitPush(projectPath string) (models.GitPushResult, error) {
 	}, nil
 }
 
-// DeployToOpenCloud compiles the project with Rojo and publishes to Roblox Open Cloud (or executes a dry-run).
+// DeployToOpenCloud compiles the project with Rojo and publishes via Place Publishing API v1 (or runs a local dry-run).
 func DeployToOpenCloud(store *db.Store, proj models.ProjectSummary, req models.DeployRequest) (models.DeployResult, error) {
 	env := strings.ToLower(strings.TrimSpace(req.Environment))
 	if env != "staging" && env != "production" {
@@ -69,8 +71,17 @@ func DeployToOpenCloud(store *db.Store, proj models.ProjectSummary, req models.D
 		if !req.Confirm {
 			return models.DeployResult{}, errors.New("despliegue a Open Cloud requiere confirmación explícita (confirm: true)")
 		}
+		if proj.RobloxUniverseID == "" {
+			return models.DeployResult{}, errors.New("falta roblox_universe_id en .agents/config.yaml o state.json")
+		}
 		if placeID == "" {
 			return models.DeployResult{}, fmt.Errorf("no hay place_id configurado para %s en .agents/config.yaml o state.json", env)
+		}
+		if placeID == proj.RobloxUniverseID {
+			return models.DeployResult{}, fmt.Errorf(
+				"staging_place_id / prod_place_id (%s) no puede ser igual al universe_id; en Roblox el Place ID (ej. 100512384584006) es distinto al Universe ID. Editalo en el detalle del juego.",
+				placeID,
+			)
 		}
 		if os.Getenv(apiKeyEnv) == "" {
 			return models.DeployResult{}, fmt.Errorf("falta la variable de entorno %s (solo Open Cloud API Keys permitidas)", apiKeyEnv)
@@ -99,14 +110,24 @@ func DeployToOpenCloud(store *db.Store, proj models.ProjectSummary, req models.D
 		return models.DeployResult{}, err
 	}
 
-	tmpDir, err := os.MkdirTemp("", "ct-deploy-*")
-	if err != nil {
-		_ = store.UpdateDeployment(dep.ID, "failed", "", time.Now().UTC())
-		return models.DeployResult{}, err
+	var rbxlPath string
+	if req.DryRun {
+		buildDir := filepath.Join(proj.LocalPath, "build")
+		if err := os.MkdirAll(buildDir, 0o755); err != nil {
+			_ = store.UpdateDeployment(dep.ID, "failed", "", time.Now().UTC())
+			return models.DeployResult{}, err
+		}
+		rbxlPath = filepath.Join(buildDir, "dry-run.rbxl")
+	} else {
+		tmpDir, err := os.MkdirTemp("", "ct-deploy-*")
+		if err != nil {
+			_ = store.UpdateDeployment(dep.ID, "failed", "", time.Now().UTC())
+			return models.DeployResult{}, err
+		}
+		defer os.RemoveAll(tmpDir)
+		rbxlPath = filepath.Join(tmpDir, "release.rbxl")
 	}
-	defer os.RemoveAll(tmpDir)
 
-	rbxlPath := filepath.Join(tmpDir, "release.rbxl")
 	ctx, cancel := context.WithTimeout(context.Background(), 30*time.Second)
 	buildCmd := exec.CommandContext(ctx, rojoBin, "build", "default.project.json", "-o", rbxlPath)
 	buildCmd.Dir = proj.LocalPath
@@ -128,22 +149,36 @@ func DeployToOpenCloud(store *db.Store, proj models.ProjectSummary, req models.D
 		}, fmt.Errorf("rojo build falló: %s", buildOutput)
 	}
 
+	stat, statErr := os.Stat(rbxlPath)
+	if statErr != nil || stat.Size() == 0 {
+		_ = store.UpdateDeployment(dep.ID, "failed", "", time.Now().UTC())
+		dep.Status = "failed"
+		return models.DeployResult{
+			Deployment:  dep,
+			DryRun:      req.DryRun,
+			BuildOutput: buildOutput,
+			Message:     "rojo build no generó un archivo .rbxl válido",
+		}, errors.New("rojo build no generó un archivo .rbxl válido")
+	}
+
+	sizeKB := float64(stat.Size()) / 1024.0
 	if req.DryRun {
 		now := time.Now().UTC()
-		_ = store.UpdateDeployment(dep.ID, "success", "dry-run", now)
+		revLabel := fmt.Sprintf("dry-run (%.1f KB)", sizeKB)
+		_ = store.UpdateDeployment(dep.ID, "success", revLabel, now)
 		dep.Status = "success"
-		dep.RobloxRevisionID = "dry-run"
+		dep.RobloxRevisionID = revLabel
 		dep.FinishedAt = &now
 		return models.DeployResult{
 			Deployment:  dep,
 			DryRun:      true,
 			BuildOutput: buildOutput,
-			Message:     fmt.Sprintf("Dry-run exitoso: %s compilado con Rojo", filepath.Base(rbxlPath)),
+			Message:     fmt.Sprintf("Dry-run exitoso: build/dry-run.rbxl compilado (%.1f KB)", sizeKB),
 		}, nil
 	}
 
 	apiKey := os.Getenv(apiKeyEnv)
-	revisionID, err := uploadPlaceAndPoll(placeID, apiKey, rbxlPath)
+	revisionID, err := publishPlaceVersion(DefaultOpenCloudBaseURL, proj.RobloxUniverseID, placeID, apiKey, rbxlPath)
 	now := time.Now().UTC()
 	if err != nil {
 		_ = store.UpdateDeployment(dep.ID, "failed", "", now)
@@ -165,55 +200,36 @@ func DeployToOpenCloud(store *db.Store, proj models.ProjectSummary, req models.D
 		Deployment:  dep,
 		DryRun:      false,
 		BuildOutput: buildOutput,
-		Message:     fmt.Sprintf("Publicado en %s (Place %s, revisión %s)", env, placeID, revisionID),
+		Message:     fmt.Sprintf("Publicado en %s (Place %s, versión %s, %.1f KB)", env, placeID, revisionID, sizeKB),
 	}, nil
 }
 
-func uploadPlaceAndPoll(placeID, apiKey, rbxlPath string) (string, error) {
+func publishPlaceVersion(baseURL, universeID, placeID, apiKey, rbxlPath string) (string, error) {
 	fileBytes, err := os.ReadFile(rbxlPath)
 	if err != nil {
 		return "", err
 	}
 
-	var body bytes.Buffer
-	writer := multipart.NewWriter(&body)
+	base := strings.TrimRight(baseURL, "/")
+	if base == "" {
+		base = DefaultOpenCloudBaseURL
+	}
+	endpoint := fmt.Sprintf(
+		"%s/universes/v1/%s/places/%s/versions?versionType=Published",
+		base,
+		url.PathEscape(universeID),
+		url.PathEscape(placeID),
+	)
 
-	reqMeta := fmt.Sprintf(`{"assetType":"Place","assetId":"%s","published":true}`, placeID)
-	metaHeader := make(textproto.MIMEHeader)
-	metaHeader.Set("Content-Disposition", `form-data; name="request"`)
-	metaHeader.Set("Content-Type", "application/json")
-	metaPart, err := writer.CreatePart(metaHeader)
+	client := &http.Client{Timeout: 60 * time.Second}
+	req, err := http.NewRequest(http.MethodPost, endpoint, bytes.NewReader(fileBytes))
 	if err != nil {
 		return "", err
 	}
-	if _, err := io.WriteString(metaPart, reqMeta); err != nil {
-		return "", err
-	}
+	req.Header.Set("x-api-key", apiKey)
+	req.Header.Set("Content-Type", "application/octet-stream")
 
-	fileHeader := make(textproto.MIMEHeader)
-	fileHeader.Set("Content-Disposition", `form-data; name="fileContent"; filename="release.rbxl"`)
-	fileHeader.Set("Content-Type", "application/octet-stream")
-	filePart, err := writer.CreatePart(fileHeader)
-	if err != nil {
-		return "", err
-	}
-	if _, err := filePart.Write(fileBytes); err != nil {
-		return "", err
-	}
-	if err := writer.Close(); err != nil {
-		return "", err
-	}
-
-	client := &http.Client{Timeout: 45 * time.Second}
-	url := fmt.Sprintf("https://apis.roblox.com/assets/v1/assets/%s", placeID)
-	httpReq, err := http.NewRequest(http.MethodPatch, url, &body)
-	if err != nil {
-		return "", err
-	}
-	httpReq.Header.Set("x-api-key", apiKey)
-	httpReq.Header.Set("Content-Type", writer.FormDataContentType())
-
-	resp, err := client.Do(httpReq)
+	resp, err := client.Do(req)
 	if err != nil {
 		return "", fmt.Errorf("open cloud request error: %w", err)
 	}
@@ -221,55 +237,17 @@ func uploadPlaceAndPoll(placeID, apiKey, rbxlPath string) (string, error) {
 
 	respBytes, _ := io.ReadAll(resp.Body)
 	if resp.StatusCode >= 300 {
-		return "", fmt.Errorf("open cloud PATCH %d: %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
+		return "", fmt.Errorf("open cloud POST %d: %s", resp.StatusCode, strings.TrimSpace(string(respBytes)))
 	}
 
-	var opResp struct {
-		Path     string `json:"path"`
-		Done     bool   `json:"done"`
-		Response struct {
-			RevisionID string `json:"revisionId"`
-		} `json:"response"`
+	var publishResp struct {
+		VersionNumber int64 `json:"versionNumber"`
 	}
-	if err := json.Unmarshal(respBytes, &opResp); err != nil {
+	if err := json.Unmarshal(respBytes, &publishResp); err != nil {
 		return "", fmt.Errorf("parse open cloud response: %w", err)
 	}
-	if opResp.Done && opResp.Response.RevisionID != "" {
-		return opResp.Response.RevisionID, nil
+	if publishResp.VersionNumber <= 0 {
+		return "published", nil
 	}
-	if opResp.Path == "" {
-		return "submitted", nil
-	}
-
-	// Poll operation up to 60s
-	pollURL := fmt.Sprintf("https://apis.roblox.com/assets/v1/%s", strings.TrimPrefix(opResp.Path, "/"))
-	for i := 0; i < 15; i++ {
-		time.Sleep(4 * time.Second)
-		pollReq, _ := http.NewRequest(http.MethodGet, pollURL, nil)
-		pollReq.Header.Set("x-api-key", apiKey)
-		pResp, err := client.Do(pollReq)
-		if err != nil {
-			continue
-		}
-		pBytes, _ := io.ReadAll(pResp.Body)
-		_ = pResp.Body.Close()
-
-		var status struct {
-			Done  bool `json:"done"`
-			Error *struct {
-				Message string `json:"message"`
-			} `json:"error"`
-			Response struct {
-				RevisionID string `json:"revisionId"`
-			} `json:"response"`
-		}
-		if err := json.Unmarshal(pBytes, &status); err == nil && status.Done {
-			if status.Error != nil {
-				return "", fmt.Errorf("open cloud operation error: %s", status.Error.Message)
-			}
-			return status.Response.RevisionID, nil
-		}
-	}
-
-	return "", errors.New("timeout esperando confirmación de Open Cloud")
+	return fmt.Sprintf("v%d", publishResp.VersionNumber), nil
 }

@@ -7,6 +7,7 @@ import (
 	"net/http"
 	"os"
 	"path/filepath"
+	"regexp"
 	"sort"
 	"strconv"
 	"strings"
@@ -146,6 +147,8 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/ci-templates", s.handleCITemplates)
 	mux.HandleFunc("GET /api/analytics", s.handleGetAnalytics)
 	mux.HandleFunc("POST /api/analytics/sync", s.handleSyncAnalytics)
+	mux.HandleFunc("DELETE /api/analytics/demo", s.handleDeleteDemoAnalytics)
+	mux.HandleFunc("POST /api/projects/{id}/roblox-ids", s.handleUpdateRobloxIDs)
 	mux.HandleFunc("POST /api/telemetry/ingest", s.handleTelemetryIngest)
 	mux.HandleFunc("GET /api/telemetry", s.handleGetTelemetry)
 	mux.HandleFunc("GET /api/liveops/status", s.handleLiveOpsStatus)
@@ -452,7 +455,7 @@ func withCORS(next http.Handler) http.Handler {
 			origin = "*"
 		}
 		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Telemetry-Token")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)
@@ -717,12 +720,16 @@ func (s *Server) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
 	var sum models.AnalyticsSummary
 	uniqueDates := make(map[string]struct{})
 	var d1Total, d7Total float64
+	demoRowsCount := 0
 	for _, row := range rows {
 		sum.TotalDAU += row.DAU
 		sum.TotalRevenueRobux += row.RevenueRobux
 		d1Total += row.RetentionD1
 		d7Total += row.RetentionD7
 		uniqueDates[row.MetricDate] = struct{}{}
+		if strings.Contains(row.RawPayloadJSON, `"demo"`) {
+			demoRowsCount++
+		}
 	}
 	sum.DaysCount = len(uniqueDates)
 	if len(rows) > 0 {
@@ -730,10 +737,34 @@ func (s *Server) handleGetAnalytics(w http.ResponseWriter, r *http.Request) {
 		sum.AvgRetentionD7 = d7Total / float64(len(rows))
 	}
 
+	projectsWithUniverseID := 0
+	if projects, err := s.store.ListProjectSummaries(); err == nil {
+		for _, p := range projects {
+			if p.RobloxUniverseID != "" {
+				projectsWithUniverseID++
+			}
+		}
+	}
+
 	writeJSON(w, http.StatusOK, map[string]any{
-		"rows":                     rows,
-		"summary":                  sum,
-		"analytics_key_configured": os.Getenv("ROBLOX_OPEN_CLOUD_KEY_ANALYTICS") != "",
+		"rows":                      rows,
+		"summary":                   sum,
+		"analytics_key_configured":  os.Getenv("ROBLOX_OPEN_CLOUD_KEY_ANALYTICS") != "",
+		"has_demo_data":             demoRowsCount > 0,
+		"demo_rows_count":           demoRowsCount,
+		"projects_with_universe_id": projectsWithUniverseID,
+	})
+}
+
+func (s *Server) handleDeleteDemoAnalytics(w http.ResponseWriter, r *http.Request) {
+	deleted, err := s.store.DeleteDemoAnalytics()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	s.Broadcast("analytics_updated", "")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"deleted": deleted,
 	})
 }
 
@@ -775,26 +806,112 @@ func (s *Server) handleSyncAnalytics(w http.ResponseWriter, r *http.Request) {
 		return
 	}
 
+	eligible := 0
 	total := 0
 	syncedProjects := 0
+	var syncErrors []string
 	for _, p := range projects {
 		if p.RobloxUniverseID == "" {
 			continue
 		}
+		eligible++
 		n, err := client.SyncUniverse(r.Context(), s.store, p.ID, p.RobloxUniverseID, req.Days)
 		if err != nil {
-			writeError(w, http.StatusBadGateway, err.Error())
-			return
+			syncErrors = append(syncErrors, p.ID+": "+err.Error())
+			continue
 		}
 		total += n
 		syncedProjects++
+	}
+	if eligible == 0 {
+		writeError(w, http.StatusBadRequest, "ningún proyecto tiene roblox_universe_id configurado; editalo en el detalle del juego")
+		return
 	}
 	s.Broadcast("analytics_updated", "")
 	writeJSON(w, http.StatusOK, map[string]any{
 		"mode":            "open-cloud",
 		"projects_synced": syncedProjects,
 		"rows_upserted":   total,
+		"errors":          syncErrors,
 	})
+}
+
+var reNumericID = regexp.MustCompile(`^[0-9]+$`)
+
+func (s *Server) handleUpdateRobloxIDs(w http.ResponseWriter, r *http.Request) {
+	summary, ok := s.lookupProjectOrError(w, r.PathValue("id"))
+	if !ok {
+		return
+	}
+
+	var req models.UpdateRobloxIDsRequest
+	if err := json.NewDecoder(r.Body).Decode(&req); err != nil {
+		writeError(w, http.StatusBadRequest, "invalid json payload")
+		return
+	}
+	req.UniverseID = strings.TrimSpace(req.UniverseID)
+	req.StagingPlaceID = strings.TrimSpace(req.StagingPlaceID)
+	req.ProdPlaceID = strings.TrimSpace(req.ProdPlaceID)
+
+	for _, pair := range []struct {
+		name string
+		val  string
+	}{
+		{"universe_id", req.UniverseID},
+		{"staging_place_id", req.StagingPlaceID},
+		{"prod_place_id", req.ProdPlaceID},
+	} {
+		if pair.val != "" && !reNumericID.MatchString(pair.val) {
+			writeError(w, http.StatusBadRequest, pair.name+" debe contener solo dígitos")
+			return
+		}
+	}
+
+	statePath := filepath.Join(summary.LocalPath, ".agents", "state.json")
+	stateMap := map[string]any{}
+	if raw, err := os.ReadFile(statePath); err == nil {
+		_ = json.Unmarshal(raw, &stateMap)
+	}
+	if len(stateMap) == 0 {
+		stateMap = map[string]any{
+			"project_id":      summary.ID,
+			"project_name":    summary.Name,
+			"harness_version": "1.2",
+			"iteration":       summary.State.Iteration,
+			"phase":           summary.State.Phase,
+			"phase_label":     summary.State.PhaseLabel,
+			"checks":          summary.State.Checks,
+		}
+	}
+	stateMap["roblox"] = map[string]string{
+		"universe_id":      req.UniverseID,
+		"staging_place_id": req.StagingPlaceID,
+		"prod_place_id":    req.ProdPlaceID,
+	}
+	stateMap["updated_at"] = time.Now().UTC().Format(time.RFC3339)
+	stateMap["updated_by_skill"] = "/control-tower-ui"
+
+	encoded, err := json.MarshalIndent(stateMap, "", "  ")
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	if err := os.WriteFile(statePath, append(encoded, '\n'), 0o644); err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	proj, st, err := scanner.ScanProject(summary.LocalPath)
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+	_ = s.store.UpsertProject(proj)
+	_ = s.store.UpsertProjectState(st)
+	s.Broadcast("project_updated", summary.ID)
+
+	updated, _ := s.store.GetProjectSummary(summary.ID)
+	writeJSON(w, http.StatusOK, updated)
 }
 
 func (s *Server) handleTelemetryIngest(w http.ResponseWriter, r *http.Request) {

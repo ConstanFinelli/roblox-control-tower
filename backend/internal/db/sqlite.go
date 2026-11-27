@@ -746,3 +746,13 @@ LIMIT ?;
 	}
 	return out, rows.Err()
 }
+
+// DeleteDemoAnalytics deletes synthetic demo snapshots from analytics_daily.
+func (s *Store) DeleteDemoAnalytics() (int64, error) {
+	res, err := s.conn.Exec(`DELETE FROM analytics_daily WHERE raw_payload_json LIKE '%"demo"%'`)
+	if err != nil {
+		return 0, fmt.Errorf("delete demo analytics: %w", err)
+	}
+	n, _ := res.RowsAffected()
+	return n, nil
+}

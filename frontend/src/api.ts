@@ -173,6 +173,9 @@ export async function fetchAnalytics(
   rows: AnalyticsDaily[];
   summary: AnalyticsSummary;
   analytics_key_configured: boolean;
+  has_demo_data: boolean;
+  demo_rows_count: number;
+  projects_with_universe_id: number;
 }> {
   const res = await fetch(
     `/api/analytics?project_id=${encodeURIComponent(projectId)}&days=${days}`,
@@ -184,11 +187,41 @@ export async function fetchAnalytics(
 export async function syncAnalytics(
   mode: 'open-cloud' | 'seed-demo',
   days = 14,
-): Promise<{ mode: string; rows_upserted: number }> {
+): Promise<{
+  mode: string;
+  rows_upserted: number;
+  projects_synced?: number;
+  errors?: string[];
+}> {
   const res = await fetch('/api/analytics/sync', {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ mode, days }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function clearDemoAnalytics(): Promise<{ deleted: number }> {
+  const res = await fetch('/api/analytics/demo', { method: 'DELETE' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function updateProjectRobloxIDs(
+  projectId: string,
+  payload: { universe_id: string; staging_place_id: string; prod_place_id: string },
+): Promise<ProjectSummary> {
+  const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/roblox-ids`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
   });
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));

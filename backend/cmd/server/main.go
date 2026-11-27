@@ -15,12 +15,16 @@ import (
 	"roblox-control-tower/backend/internal/analytics"
 	"roblox-control-tower/backend/internal/api"
 	"roblox-control-tower/backend/internal/db"
+	"roblox-control-tower/backend/internal/envloader"
 	"roblox-control-tower/backend/internal/models"
 	"roblox-control-tower/backend/internal/scanner"
 	"roblox-control-tower/backend/internal/watcher"
 )
 
 func main() {
+	if loaded := envloader.LoadDotEnv(".env", "../.env"); loaded != "" {
+		log.Printf("[env] loaded variables from %s", loaded)
+	}
 	homeDir, _ := os.UserHomeDir()
 	defaultRoot := envOrDefault("CONTROL_TOWER_ROOT", homeDir)
 	defaultPort := envOrDefault("CONTROL_TOWER_PORT", "8090")

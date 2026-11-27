@@ -7,11 +7,18 @@ import {
   FileCode2,
   FolderOpen,
   GitBranch,
+  Globe,
   Image as ImageIcon,
   Layers,
+  Save,
   X,
 } from 'lucide-react';
-import { assetUrl, fetchProjectDetail, fetchProjectDoc } from '../api';
+import {
+  assetUrl,
+  fetchProjectDetail,
+  fetchProjectDoc,
+  updateProjectRobloxIDs,
+} from '../api';
 import type { DocEntry, ProjectDetail } from '../types';
 import { ChecksBar } from './ChecksBar';
 import { PhaseStepper } from './PhaseStepper';
@@ -35,6 +42,11 @@ export function ProjectDetailModal({
   const [selectedDoc, setSelectedDoc] = useState<DocEntry | null>(null);
   const [docContent, setDocContent] = useState('');
   const [loadingDoc, setLoadingDoc] = useState(false);
+  const [universeId, setUniverseId] = useState('');
+  const [stagingPlaceId, setStagingPlaceId] = useState('');
+  const [prodPlaceId, setProdPlaceId] = useState('');
+  const [savingIds, setSavingIds] = useState(false);
+  const [idsFeedback, setIdsFeedback] = useState<{ ok: boolean; text: string } | null>(null);
 
   useEffect(() => {
     if (!projectId) {
@@ -44,10 +56,14 @@ export function ProjectDetailModal({
     let cancelled = false;
     setLoading(true);
     setTab('overview');
+    setIdsFeedback(null);
     fetchProjectDetail(projectId)
       .then((res) => {
         if (cancelled) return;
         setDetail(res);
+        setUniverseId(res.roblox_universe_id || '');
+        setStagingPlaceId(res.staging_place_id || '');
+        setProdPlaceId(res.prod_place_id || '');
         if (res.docs.length > 0) {
           setSelectedDoc(res.docs[0]);
         } else {
@@ -85,6 +101,32 @@ export function ProjectDetailModal({
   }, [detail?.id, selectedDoc?.path]);
 
   if (!projectId) return null;
+
+  const handleSaveIDs = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!detail) return;
+    setSavingIds(true);
+    setIdsFeedback(null);
+    try {
+      const updated = await updateProjectRobloxIDs(detail.id, {
+        universe_id: universeId,
+        staging_place_id: stagingPlaceId,
+        prod_place_id: prodPlaceId,
+      });
+      setDetail((prev) => (prev ? { ...prev, ...updated } : prev));
+      setIdsFeedback({
+        ok: true,
+        text: 'IDs guardados en .agents/state.json y sincronizados.',
+      });
+    } catch (err) {
+      setIdsFeedback({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Error guardando IDs',
+      });
+    } finally {
+      setSavingIds(false);
+    }
+  };
 
   return (
     <div className="fixed inset-0 z-40 flex items-center justify-center bg-black/75 p-4 backdrop-blur-xs">
@@ -222,6 +264,71 @@ export function ProjectDetailModal({
                   ))}
                 </div>
               </div>
+
+              <form
+                onSubmit={handleSaveIDs}
+                className="space-y-3 rounded-xl border border-zinc-800 bg-zinc-900/50 p-4 text-xs"
+              >
+                <div className="flex flex-wrap items-center justify-between gap-2">
+                  <h3 className="flex items-center gap-1.5 text-xs font-semibold uppercase tracking-wider text-zinc-400">
+                    <Globe className="h-3.5 w-3.5" />
+                    Identificadores Roblox Open Cloud (.agents/state.json)
+                  </h3>
+                  <button
+                    type="submit"
+                    disabled={savingIds}
+                    className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+                  >
+                    <Save className="h-3.5 w-3.5" />
+                    {savingIds ? 'Guardando...' : 'Guardar IDs'}
+                  </button>
+                </div>
+
+                <div className="grid grid-cols-1 gap-3 sm:grid-cols-3">
+                  <div>
+                    <label className="mb-1 block text-zinc-400">Universe ID</label>
+                    <input
+                      value={universeId}
+                      onChange={(e) => setUniverseId(e.target.value)}
+                      pattern="^([0-9]+)?$"
+                      placeholder="10776639089"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-zinc-400">Staging Place ID</label>
+                    <input
+                      value={stagingPlaceId}
+                      onChange={(e) => setStagingPlaceId(e.target.value)}
+                      pattern="^([0-9]+)?$"
+                      placeholder="10776639089"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                  <div>
+                    <label className="mb-1 block text-zinc-400">Prod Place ID</label>
+                    <input
+                      value={prodPlaceId}
+                      onChange={(e) => setProdPlaceId(e.target.value)}
+                      pattern="^([0-9]+)?$"
+                      placeholder="10776639089"
+                      className="w-full rounded-lg border border-zinc-800 bg-zinc-950 px-2.5 py-1.5 font-mono text-zinc-100 focus:border-indigo-500 focus:outline-none"
+                    />
+                  </div>
+                </div>
+
+                {idsFeedback && (
+                  <div
+                    className={`rounded-lg border px-3 py-2 ${
+                      idsFeedback.ok
+                        ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-200'
+                        : 'border-rose-500/40 bg-rose-500/10 text-rose-200'
+                    }`}
+                  >
+                    {idsFeedback.text}
+                  </div>
+                )}
+              </form>
             </div>
           ) : tab === 'qa' ? (
             <div className="space-y-5">

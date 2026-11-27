@@ -355,3 +355,10 @@ type LiveOpsActionResult struct {
 	Message string       `json:"message"`
 }
 
+// UpdateRobloxIDsRequest updates Roblox Universe/Place IDs inside a project's .agents/state.json.
+type UpdateRobloxIDsRequest struct {
+	UniverseID     string `json:"universe_id"`
+	StagingPlaceID string `json:"staging_place_id"`
+	ProdPlaceID    string `json:"prod_place_id"`
+}
+

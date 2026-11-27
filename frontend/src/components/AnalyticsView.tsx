@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   Activity,
+  AlertTriangle,
   BarChart3,
   Coins,
   Copy,
@@ -8,9 +9,11 @@ import {
   RefreshCw,
   Send,
   Sparkles,
+  Trash2,
   Users,
 } from 'lucide-react';
 import {
+  clearDemoAnalytics,
   fetchAnalytics,
   fetchTelemetry,
   sendTelemetryBatch,
@@ -75,6 +78,10 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
     days_count: 0,
   });
   const [keyConfigured, setKeyConfigured] = useState(false);
+  const [hasDemoData, setHasDemoData] = useState(false);
+  const [demoRowsCount, setDemoRowsCount] = useState(0);
+  const [projectsWithUniverseID, setProjectsWithUniverseID] = useState(0);
+  const [syncErrors, setSyncErrors] = useState<string[]>([]);
   const [telemetry, setTelemetry] = useState<TelemetryEvent[]>([]);
   const [busy, setBusy] = useState(false);
   const [message, setMessage] = useState<{ ok: boolean; text: string } | null>(null);
@@ -89,6 +96,9 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
       setRows(anRes.rows);
       setSummary(anRes.summary);
       setKeyConfigured(anRes.analytics_key_configured);
+      setHasDemoData(anRes.has_demo_data);
+      setDemoRowsCount(anRes.demo_rows_count);
+      setProjectsWithUniverseID(anRes.projects_with_universe_id);
       setTelemetry(telRes.events);
     } catch (err) {
       setMessage({
@@ -130,20 +140,44 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
   const handleSync = async (mode: 'open-cloud' | 'seed-demo') => {
     setBusy(true);
     setMessage(null);
+    setSyncErrors([]);
     try {
       const res = await syncAnalytics(mode, days);
+      if (res.errors && res.errors.length > 0) {
+        setSyncErrors(res.errors);
+      }
       setMessage({
         ok: true,
         text:
           mode === 'seed-demo'
             ? `Generados ${res.rows_upserted} snapshots demo en SQLite.`
-            : `Sincronización Open Cloud completada (${res.rows_upserted} filas).`,
+            : `Sincronización Open Cloud: ${res.projects_synced || 0} juego(s), ${res.rows_upserted} fila(s).`,
       });
       await loadData();
     } catch (err) {
       setMessage({
         ok: false,
         text: err instanceof Error ? err.message : 'Error en sincronización',
+      });
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const handleClearDemo = async () => {
+    setBusy(true);
+    setMessage(null);
+    try {
+      const res = await clearDemoAnalytics();
+      setMessage({
+        ok: true,
+        text: `Eliminados ${res.deleted} snapshot(s) demo de SQLite.`,
+      });
+      await loadData();
+    } catch (err) {
+      setMessage({
+        ok: false,
+        text: err instanceof Error ? err.message : 'Error limpiando datos demo',
       });
     } finally {
       setBusy(false);
@@ -246,16 +280,53 @@ export function AnalyticsView({ projects, refreshToken }: AnalyticsViewProps) {
       {/* API Key indicator + Feedback */}
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-zinc-800 bg-zinc-900/50 px-4 py-2.5 text-xs">
         <span className="text-zinc-400">
-          Estado llave de solo lectura{' '}
+          Estado llave{' '}
           <code className="text-zinc-200">ROBLOX_OPEN_CLOUD_KEY_ANALYTICS</code>:{' '}
           <strong className={keyConfigured ? 'text-emerald-300' : 'text-amber-300'}>
             {keyConfigured ? 'Configurada' : 'No configurada (usa Datos Demo en local)'}
+          </strong>
+          {' · '}
+          Juegos con Universe ID:{' '}
+          <strong className="text-zinc-200">
+            {projectsWithUniverseID}/{projects.length}
           </strong>
         </span>
         <span className="font-mono text-[11px] text-zinc-500">
           Snapshots cacheados: {rows.length}
         </span>
       </div>
+
+      {hasDemoData && (
+        <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-2.5 text-xs text-amber-200">
+          <div className="flex items-center gap-2">
+            <AlertTriangle className="h-4 w-4 shrink-0 text-amber-400" />
+            <span>
+              <strong>DATOS DEMO (Simulados):</strong> hay {demoRowsCount} snapshot(s) de prueba
+              en las gráficas.
+            </span>
+          </div>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={handleClearDemo}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-amber-500/40 bg-zinc-950/60 px-2.5 py-1 text-xs font-medium text-amber-200 hover:bg-amber-500/20 disabled:opacity-50"
+          >
+            <Trash2 className="h-3.5 w-3.5" />
+            Limpiar Demo
+          </button>
+        </div>
+      )}
+
+      {syncErrors.length > 0 && (
+        <div className="space-y-1 rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-xs text-amber-200">
+          <div className="font-semibold">Errores parciales al sincronizar Open Cloud:</div>
+          <ul className="list-disc pl-5 font-mono text-[11px]">
+            {syncErrors.map((e, idx) => (
+              <li key={idx}>{e}</li>
+            ))}
+          </ul>
+        </div>
+      )}
 
       {message && (
         <div

@@ -24,6 +24,7 @@ jobs:
     uses: YOUR_ORG/roblox-ci-templates/.github/workflows/roblox-cd.yml@main
     with:
       environment: staging
+      universe-id: ${{ vars.UNIVERSE_ID }}
       place-id: ${{ vars.STAGING_PLACE_ID }}
     secrets:
       ROBLOX_OPEN_CLOUD_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_KEY_STAGING }}
@@ -34,6 +35,7 @@ jobs:
     uses: YOUR_ORG/roblox-ci-templates/.github/workflows/roblox-cd.yml@main
     with:
       environment: production
+      universe-id: ${{ vars.UNIVERSE_ID }}
       place-id: ${{ vars.PROD_PLACE_ID }}
     secrets:
       ROBLOX_OPEN_CLOUD_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_KEY_PROD }}
