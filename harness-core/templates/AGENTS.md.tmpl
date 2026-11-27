@@ -1,0 +1,33 @@
+# OBLIGATORIO: Lee y aplica ~/.gemini/config/skills/roblox-dev-skill/SKILL.md antes de diseñar o escribir cualquier código Luau.
+
+# {{.DisplayName}} — Harness Multi-Agente de Desarrollo en Roblox (v{{.HarnessVersion}})
+
+**Género:** {{.Genre}}
+**Build Mode:** `{{.BuildMode}}`
+**Stack:** Roblox Studio + Rojo 7.7+ + Luau (`--!strict`) + `roblox-dev-skill` + MCP `Roblox_Studio`
+
+---
+
+## 1. Reglas No Negociables
+
+1. **Fuente única de verdad:** Todo código vive en `src/` bajo control de Git y se compila con `rojo build` / `rojo serve`. **PROHIBIDO usar `multi_edit` del servidor MCP `Roblox_Studio`.**
+2. **Ámbitos estrictos:** Cada subagente solo edita su carpeta asignada (`ServerScriptService/Gameplay`, `ServerScriptService/Economy`, `StarterPlayerScripts/UI`, `StarterGui`, `ReplicatedStorage/Modules/...`).
+3. **Contratos primero (`/freeze`):** `src/ReplicatedStorage/Types.luau`, `Remotes.luau`, `DataSchema.luau` y `Bootstrap.*.luau` quedan bloqueados tras el Gate 2.
+4. **El Servidor es la única autoridad:** Todo `OnServerEvent` / `OnServerInvoke` valida `Remotes.checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de partida.
+5. **Telemetría v1.2:** Al finalizar cualquier skill (`/game-plan`, `/freeze`, `/mobile-audit`, `/build`, `/playtest`, `/commit`, `/report`), actualizar `.agents/state.json`.
+
+---
+
+## 2. Equipo de Agentes (3 Niveles)
+
+| Nivel | Agente | Ámbito Permitido |
+|---|---|---|
+| 1 | `director` | `docs/plans/`, `docs/reports/`, `docs/backlog.md`, `.agents/state.json` |
+| 2 | `design-lead` | `docs/specs/`, `docs/architecture/`, `src/ReplicatedStorage/Types.luau` |
+| 2 | `tech-lead` | `default.project.json`, `src/ReplicatedStorage/`, `Bootstrap.*.luau`, `docs/architecture/` |
+| 3 | `gameplay-dev` | `src/ServerScriptService/Gameplay/`, `src/ReplicatedStorage/Modules/Gameplay/` |
+| 3 | `economy-dev` | `src/ServerScriptService/Economy/`, `src/ReplicatedStorage/Modules/Economy/` |
+| 3 | `ui-dev` | `src/StarterPlayerScripts/UI/`, `src/StarterGui/` |
+| 3 | `mobile-ui-dev` | `UIResponsiveMath.luau`, `docs/qa/mobile-ui-*.md`, pase secuencial 3B en `UI/` |
+| 3 | `qa` | `docs/qa/` + MCP `Roblox_Studio` (solo lectura/playtest) |
+| 3 | `git-keeper` | Operaciones Git locales no destructivas (`/commit`, sin `git push` automático) |

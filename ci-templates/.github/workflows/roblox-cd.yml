@@ -1,0 +1,74 @@
+name: Roblox CD to Open Cloud (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      environment:
+        type: string
+        required: true
+      place-id:
+        type: string
+        required: true
+      build-mode:
+        type: string
+        default: code-only
+      project-file:
+        type: string
+        default: default.project.json
+      base-rbxl:
+        type: string
+        default: base.rbxl
+    secrets:
+      ROBLOX_OPEN_CLOUD_KEY:
+        required: true
+
+jobs:
+  deploy:
+    runs-on: ubuntu-latest
+    environment: ${{ inputs.environment }}
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rokit toolchain
+        uses: rojo-rbx/setup-rokit@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Build place (.rbxl)
+        run: |
+          mkdir -p build
+          if [ "${{ inputs.build-mode }}" = "map-injection" ]; then
+            rojo build "${{ inputs.project-file }}" -o build/code-only.rbxl
+            lune run scripts/inject_map.luau "${{ inputs.base-rbxl }}" build/code-only.rbxl build/release.rbxl
+          else
+            rojo build "${{ inputs.project-file }}" -o build/release.rbxl
+          fi
+
+      - name: Publish to Roblox Open Cloud Assets API
+        env:
+          API_KEY: ${{ secrets.ROBLOX_OPEN_CLOUD_KEY }}
+          PLACE_ID: ${{ inputs.place-id }}
+        run: |
+          set -euo pipefail
+          OP_JSON=$(curl -sS -X PATCH "https://apis.roblox.com/assets/v1/assets/${PLACE_ID}" \
+            -H "x-api-key: ${API_KEY}" \
+            -F 'request={"assetType":"Place","assetId":"'"${PLACE_ID}"'","published":true}' \
+            -F 'fileContent=@build/release.rbxl;type=application/octet-stream')
+          echo "Operation response: ${OP_JSON}"
+          OP_PATH=$(python3 -c 'import sys,json; print(json.load(sys.stdin).get("path",""))' <<< "${OP_JSON}")
+          if [ -z "${OP_PATH}" ]; then
+            echo "::error::No operation path returned by Open Cloud"
+            exit 1
+          fi
+          for i in $(seq 1 24); do
+            STATUS_JSON=$(curl -sS "https://apis.roblox.com/assets/v1/${OP_PATH}" -H "x-api-key: ${API_KEY}")
+            DONE=$(python3 -c 'import sys,json; print(json.load(sys.stdin).get("done", False))' <<< "${STATUS_JSON}")
+            if [ "${DONE}" = "True" ]; then
+              echo "Publish complete: ${STATUS_JSON}"
+              exit 0
+            fi
+            sleep 5
+          done
+          echo "::error::Timed out waiting for Open Cloud operation"
+          exit 1

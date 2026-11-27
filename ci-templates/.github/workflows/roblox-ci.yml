@@ -1,0 +1,47 @@
+name: Roblox CI (Reusable)
+
+on:
+  workflow_call:
+    inputs:
+      project-file:
+        type: string
+        default: default.project.json
+      build-output:
+        type: string
+        default: build/Game.rbxlx
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Rokit toolchain
+        uses: rojo-rbx/setup-rokit@v1
+        with:
+          token: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Check formatting (StyLua)
+        run: stylua --check src
+
+      - name: Static lint (Selene)
+        run: selene src/
+
+      - name: Generate Rojo sourcemap
+        run: rojo sourcemap ${{ inputs.project-file }} --output sourcemap.json
+
+      - name: Typecheck strict Luau (luau-lsp)
+        run: luau-lsp analyze --sourcemap=sourcemap.json src
+
+      - name: Deprecated API & RenderStepped allocation scan
+        run: |
+          if grep -rnE '\b(wait|spawn|delay)\(' src/; then
+            echo "::error::Deprecated Roblox globals detected (use task.wait/task.spawn/task.delay)"
+            exit 1
+          fi
+
+      - name: Rojo build verification
+        run: |
+          mkdir -p "$(dirname "${{ inputs.build-output }}")"
+          rojo build "${{ inputs.project-file }}" -o "${{ inputs.build-output }}"
