@@ -54,6 +54,9 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 		"src/ServerScriptService/Bootstrap.server.luau",
 		"src/StarterPlayerScripts/Bootstrap.client.luau",
 		"src/ServerScriptService/Gameplay/init.meta.json",
+		"src/ServerScriptService/World/init.meta.json",
+		"src/ReplicatedStorage/Modules/World/init.meta.json",
+		"src/ReplicatedStorage/Assets/Catalog.luau",
 		"src/ReplicatedStorage/Types.luau",
 		"src/ReplicatedStorage/Remotes.luau",
 		"src/ReplicatedStorage/DataSchema.luau",
@@ -73,7 +76,7 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 	if err := json.Unmarshal(stateRaw, &parsed); err != nil {
 		t.Fatalf("invalid state.json: %v", err)
 	}
-	if parsed["project_id"] != "sky-forge" || parsed["harness_version"] != "1.2" {
+	if parsed["project_id"] != "sky-forge" || parsed["harness_version"] != "1.3" {
 		t.Fatalf("unexpected state.json fields: %+v", parsed)
 	}
 }

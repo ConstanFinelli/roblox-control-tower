@@ -1,7 +1,7 @@
 # Guía General y Blueprint: Creación de un Harness Multi-Agente de IA para Juegos de Roblox
 
-**Versión:** 1.1 (Actualizada para MUTA-RUN con `mobile-ui-dev` y `git-keeper`)  
-**Stack Objetivo:** Roblox Studio + Rojo 7.7+ + Luau (`--!strict`) + `roblox-dev-skill` + Servidor MCP `Roblox_Studio`  
+**Versión:** 1.3 (Actualizada con `map-designer`, `blender-3d-artist` y pipeline 3D MCP `Blender` → Roblox)  
+**Stack Objetivo:** Roblox Studio + Rojo 7.7+ + Luau (`--!strict`) + `roblox-dev-skill` + Servidores MCP `Roblox_Studio` y `Blender`  
 **Compatibilidad de Entorno:** Google Antigravity (y adaptable a cualquier entorno de agentes con soporte de `.agents/` y subagentes)
 
 ---
@@ -19,6 +19,7 @@
 9. [Plantillas Reutilizables (Copy-Paste para un Nuevo Juego)](#9-plantillas-reutilizables-copy-paste-para-un-nuevo-juego)
 10. [Checklist Paso a Paso para Inicializar un Proyecto Nuevo](#10-checklist-paso-a-paso-para-inicializar-un-proyecto-nuevo)
 11. [Adaptación Específica Implementada en MUTA-RUN](#11-adaptación-específica-implementada-en-muta-run)
+12. [Diseño Espacial de Mapas y Ecosistema 3D con MCP de Blender (v1.3)](#12-diseño-espacial-de-mapas-y-ecosistema-3d-con-mcp-de-blender-v13)
 
 ---
 
@@ -57,10 +58,13 @@ flowchart TD
     Director --> DesignLead["Nivel 2: design-lead<br/>(Specs, Balance, Monetización)"]
     Director --> TechLead["Nivel 2: tech-lead<br/>(Rojo, Contratos Congelados, Seguridad)"]
     DesignLead <-->|"Co-definen Types.luau"| TechLead
+    TechLead -->|"Interfaces Congeladas (/freeze)"| MapDesigner["Nivel 3: map-designer<br/>(World/, Blockout, Sightlines & Asset Manifest)"]
+    MapDesigner -->|"asset-manifest.md"| BlenderArtist["Nivel 3: blender-3d-artist<br/>(MCP Blender: Modular Kits, Props, Rigs & Renders UI)"]
     TechLead -->|"Interfaces Congeladas (/freeze)"| GameplayDev["Nivel 3: gameplay-dev<br/>(ServerScriptService/Gameplay)"]
     TechLead -->|"Interfaces Congeladas (/freeze)"| EconomyDev["Nivel 3: economy-dev<br/>(ServerScriptService/Economy)"]
     TechLead -->|"Interfaces Congeladas (/freeze)"| UiDev["Nivel 3: ui-dev<br/>(StarterPlayerScripts/UI)"]
-    GameplayDev & UiDev -->|"Fase 3B: /mobile-audit"| MobileUiDev["Nivel 3: mobile-ui-dev<br/>(UIResponsiveMath + Pulido Touch)"]
+    BlenderArtist -.->|"Attachments, Cosméticos & Íconos PNG"| GameplayDev & EconomyDev & UiDev
+    MapDesigner & GameplayDev & UiDev -->|"Fase 3B: /mobile-audit"| MobileUiDev["Nivel 3: mobile-ui-dev<br/>(UIResponsiveMath + Pulido Touch)"]
     EconomyDev & MobileUiDev -->|"rojo build + Auditoría"| QA["Nivel 3: qa<br/>(Playtest MCP Studio + Seguridad)"]
     QA -->|"Checks Verdes (/commit)"| GitKeeper["Nivel 3: git-keeper<br/>(Control de Cambios y Commits Atómicos)"]
     GitKeeper -->|"Hashes + Informe"| Director
@@ -71,6 +75,8 @@ flowchart TD
 | **1** | `director` | Alto razonamiento (`pro` / Opus) | `docs/plans/`, `docs/reports/`, `docs/backlog.md` | No escribe código Luau ni salta puertas humanas. |
 | **2** | `design-lead` | Medio-Alto (`pro` / Sonnet) | `docs/specs/`, `docs/architecture/`, `src/ReplicatedStorage/Types.luau` | No implementa servicios ni controladores. |
 | **2** | `tech-lead` | Medio-Alto (`pro` / Sonnet) | `default.project.json`, `src/ReplicatedStorage/`, `Bootstrap.*.luau`, `docs/architecture/` | No implementa features de especialistas durante la Fase 3. |
+| **3** | `map-designer` | Medio-Alto (`pro` / Sonnet) | `docs/specs/map-layout.md`, `docs/specs/asset-manifest.md`, `src/ServerScriptService/World/`, `src/ReplicatedStorage/Modules/World/` | No modela en alta fidelidad sin blockout previo, no toca contratos congelados, UI ni `Economy/`. |
+| **3** | `blender-3d-artist` | Código/3D (`inherit` / Sonnet) | `assets/blender/`, `assets/exports/`, `src/ReplicatedStorage/Assets/Catalog.luau`, `docs/architecture/asset-pipeline.md` (+ MCP `Blender`) | No edita lógica de servidor/UI ni exporta mallas sin aplicar transformaciones `(1,1,1)` o fuera de presupuesto de tris. |
 | **3** | `gameplay-dev` | Código (`inherit` / Sonnet) | `src/ServerScriptService/Gameplay/`, `src/ReplicatedStorage/Modules/Gameplay/` | No toca contratos congelados, UI ni DataStores. |
 | **3** | `ui-dev` | Rápido (`flash` / Haiku) | `src/StarterPlayerScripts/UI/`, `src/StarterGui/` | No escribe lógica autoritativa ni toca el servidor. |
 | **3** | `mobile-ui-dev` | Rápido (`flash` / Haiku) | `UIResponsiveMath.luau`, `test_responsive.luau`, `docs/qa/mobile-ui-*.md` (+ pase secuencial Fase 3B en controladores UI) | No edita en paralelo a `ui-dev`/`gameplay-dev` ni toca lógica autoritativa del servidor. |
@@ -96,6 +102,8 @@ Cuando se lanza un subagente con `invoke_subagent`, su contexto está aislado. P
 |---|---|
 | `design-lead` | `luau-fundamentals.md`, `monetization.md`, `ui-systems.md` |
 | `tech-lead` | `project-structure.md`, `luau-fundamentals.md`, `networking.md`, `security-hardening.md`, `datastore-persistence.md` |
+| `map-designer` | `performance-optimization.md`, `file-formats-and-assets.md`, `agent-safety.md` + `.agents/rules/level-design-and-3d.md` |
+| `blender-3d-artist` | `file-formats-and-assets.md`, `performance-optimization.md` + `.agents/rules/level-design-and-3d.md` |
 | `gameplay-dev` | `worked-examples.md`, `luau-fundamentals.md`, `networking.md`, `security-hardening.md` |
 | `ui-dev` | `ui-systems.md`, `luau-fundamentals.md`, `performance-optimization.md` |
 | `mobile-ui-dev` | `ui-systems.md`, `luau-fundamentals.md`, `performance-optimization.md` |
@@ -424,5 +432,43 @@ En **MUTA-RUN**, el harness está instanciado en [`.agents/`](../.agents/) y [`A
    - [`/playtest`](../.agents/skills/playtest/SKILL.md): Fase 4 (Playtest en vivo en Roblox Studio vía MCP `Roblox_Studio` sin `multi_edit`, validando `60 FPS`, controles, `WeeklySeed`, anti-cheat y captura `screen_capture` hasta **Gate 3**).
    - [`/commit`](../.agents/skills/commit/SKILL.md): Fase 4B / cierre (Commits atómicos locales con `git-keeper` en Conventional Commits, sin `git push`).
    - [`/report`](../.agents/skills/report/SKILL.md): Fase 5 (Cierre de iteración en `docs/reports/` y actualización de [`docs/backlog.md`](backlog.md) hasta **Gate 4**).
+
+---
+
+## 12. Diseño Espacial de Mapas y Ecosistema 3D con MCP de Blender (v1.3)
+
+A partir de **Harness v1.3**, el estudio incorpora una cadena completa de **Level Design + Producción 3D asistida por IA** gobernada por [`.agents/rules/level-design-and-3d.md`](../harness-core/.agents/rules/level-design-and-3d.md), evitando los dos errores más caros en juegos 3D de Roblox: *mapas desproporcionados/vacíos* y *modelos importados que destruyen los FPS en móviles*.
+
+### 12.1 Principios Espaciales de `map-designer` (`/map-design`)
+
+1. **Métricas Humanas y de Cámara en Studs (`1 stud = 0.28 m` / `1 m ≈ 3.571 studs`):**
+   - Avatar R15 estándar: `~5.5 – 6.0 studs` de alto.
+   - Puertas y arcos: mínimo `6×9 studs` (`8×11 studs` recomendado en zonas multijugador para que la cámara en 3.ª persona no rebote contra el marco).
+   - Pasillos interiores: `8 studs` (individual) a `14–20 studs` (tráfico multijugador), con techos `≥ 14–18 studs`.
+   - Saltos sin potenciadores: desnivel vertical seguro `≤ 6 studs` y distancia horizontal `10–12 studs`.
+2. **Tiempos de Recorrido y Zonificación (`WalkSpeed = 16 studs/s`):**
+   - Desde `SpawnLocation`, la acción principal (portal/cola/pista) se ubica a **`3–6 segundos`** (`48–96 studs`) al frente; tiendas, gacha y leaderboards a **`5–10 segundos`** en un abanico visual limpio de `90°`.
+   - Al menos **`60%–70%` de suelo despejado** en áreas de circulación/combate, agrupando decoración densa en islas perimetrales (`CanCollide = false`).
+3. **Sightlines, Landmarks ("Weenies") y Streaming:**
+   - Todo mapa define **1–3 hitos verticales** visibles desde el spawn como brújula natural, y corta líneas de visión rectas cada **`150–250 studs`** (curvas, desniveles, arcos) para reducir draw calls simultáneos y favorecer `Workspace.StreamingEnabled`.
+4. **Greyboxing Semántico + Manifiesto Modular (`Kit-First`):**
+   - Antes de pedir arte final, `map-designer` valida el volumen con primitivas coloreadas semánticamente y redacta `docs/specs/asset-manifest.md` descomponiendo el mundo en piezas modulares encastrables en grilla de **`4 / 8 / 16 studs`**.
+
+### 12.2 Cómo `blender-3d-artist` (MCP de Blender) Potencia a Todo el Estudio (`/asset-pipeline`)
+
+El servidor **MCP de Blender** no solo sirve para hacer edificios del mapa; actúa como una fábrica transversal de assets para **4 subagentes distintos** manteniendo cero conflictos de archivos gracias a `src/ReplicatedStorage/Assets/Catalog.luau`:
+
+| Subagente Cliente | Qué le entrega `blender-3d-artist` desde Blender MCP | Impacto Técnico y de Producto |
+| :--- | :--- | :--- |
+| **`map-designer`** | Kits modulares (`Walls`, `Floors`, `Ramps`, `Trim` en grilla `4/8/16 studs`), *Hero Landmarks*, rocas y follaje low-poly (`CollisionFidelity = Box/Hull`). | Mapas cohesivos sin huecos (*seams*), reutilización de mallas (*instancing*) y `60 FPS` estables. |
+| **`gameplay-dev`** | Armas, vehículos, enemigos, trampas e interactuables con *Empties/Attachments* canónicos (`GripAttachment`, `MuzzlePoint`, `HitboxCenter`, `PromptOrigin`). | Cero offsets mágicos hardcodeados en Luau; rayos, efectos y agarres calzan al milímetro en el primer build. |
+| **`economy-dev`** | Mascotas coleccionables, huevos/cápsulas gacha, auras rígidas, mochilas/espadas VIP y pedestales de *Starter Pack* / Game Passes. | Aumenta drásticamente el deseo visual y la conversión de monetización sin depender de assets genéricos del Toolbox. |
+| **`ui-dev` / `mobile-ui-dev`** | Renders `.png` `512×512` con fondo transparente e iluminación de estudio (Cycles/Eevee) + variantes LOD `< 1,000 tris` para `ViewportFrame`. | Reemplaza decenas de `ViewportFrame` costosos en inventarios/tiendas móviles por íconos 2D nítidos con costo de GPU casi nulo. |
+
+### 12.3 Guardrails de Exportación Blender → Roblox
+
+- **Transformaciones limpias:** `Apply All Transforms` obligatorio (`Scale = (1,1,1)`, `Rotation = (0,0,0)`), ejes FBX `-Z Forward` / `Y Up`, normales recalculadas hacia afuera y pivote en base o esquina de grilla.
+- **Presupuestos estrictos de triángulos:** `50–600` tris (micro-props/follaje), `300–1,500` tris (kits modulares/props medianos), `1,500–5,000` tris (hero landmarks/vehículos), `< 1,000` tris (`ViewportFrame`).
+- **Física y LODs en Roblox:** Prohibido `PreciseConvexDecomposition` en decoración; usar `Box`/`Hull` o colisionadores invisibles simples, y recordar que `MeshPart.RenderFidelity` es `PluginSecurity` (se configura al importar/Studio, nunca desde scripts de runtime).
 
 

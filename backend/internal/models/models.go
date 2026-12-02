@@ -2,7 +2,7 @@ package models
 
 import "time"
 
-// Checks mirrors the check fields of .agents/state.json (Harness v1.2).
+// Checks mirrors the check fields of .agents/state.json (Harness v1.2/v1.3).
 type Checks struct {
 	StrictScripts     string `json:"strict_scripts"`
 	Stylua            string `json:"stylua"`
@@ -10,6 +10,8 @@ type Checks struct {
 	DeprecatedAPIScan string `json:"deprecated_api_scan"`
 	RojoBuild         string `json:"rojo_build"`
 	MobileAudit       string `json:"mobile_audit"`
+	MapAudit          string `json:"map_audit,omitempty"`
+	AssetBudget       string `json:"asset_budget,omitempty"`
 	PlaytestMCP       string `json:"playtest_mcp"`
 }
 
@@ -17,6 +19,9 @@ type Checks struct {
 type Artifacts struct {
 	Plan            string `json:"plan,omitempty"`
 	Interfaces      string `json:"interfaces,omitempty"`
+	MapLayout       string `json:"map_layout,omitempty"`
+	AssetManifest   string `json:"asset_manifest,omitempty"`
+	AssetPipeline   string `json:"asset_pipeline,omitempty"`
 	BuildReport     string `json:"build_report,omitempty"`
 	MobileAudit     string `json:"mobile_audit,omitempty"`
 	PlaytestReport  string `json:"playtest_report,omitempty"`

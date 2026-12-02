@@ -30,6 +30,7 @@ var (
 	phaseLabels   = map[string]string{
 		"1-planning":      "Planificación",
 		"2-freeze":        "Congelación de Interfaces",
+		"2b-map-design":   "Diseño de Mapa & Blockout",
 		"3a-execution":    "Ejecución Paralela",
 		"3b-mobile-audit": "Auditoría Móvil",
 		"4-qa":            "Build, Playtest & QA",
@@ -211,6 +212,15 @@ func stateFromJSON(
 		}
 		if sf.Artifacts.Interfaces != "" {
 			st.Artifacts.Interfaces = sf.Artifacts.Interfaces
+		}
+		if sf.Artifacts.MapLayout != "" {
+			st.Artifacts.MapLayout = sf.Artifacts.MapLayout
+		}
+		if sf.Artifacts.AssetManifest != "" {
+			st.Artifacts.AssetManifest = sf.Artifacts.AssetManifest
+		}
+		if sf.Artifacts.AssetPipeline != "" {
+			st.Artifacts.AssetPipeline = sf.Artifacts.AssetPipeline
 		}
 		if sf.Artifacts.BuildReport != "" {
 			st.Artifacts.BuildReport = sf.Artifacts.BuildReport
@@ -486,6 +496,7 @@ func hasGameplayOrUICode(projectPath string) bool {
 	dirs := []string{
 		filepath.Join(projectPath, "src", "ServerScriptService", "Gameplay"),
 		filepath.Join(projectPath, "src", "ServerScriptService", "Economy"),
+		filepath.Join(projectPath, "src", "ServerScriptService", "World"),
 		filepath.Join(projectPath, "src", "StarterPlayerScripts", "UI"),
 	}
 	for _, dir := range dirs {
@@ -529,6 +540,15 @@ func discoverArtifacts(projectPath string) (models.Artifacts, int) {
 
 	if fileExists(filepath.Join(projectPath, "docs", "architecture", "interfaces.md")) {
 		art.Interfaces = "docs/architecture/interfaces.md"
+	}
+	if fileExists(filepath.Join(projectPath, "docs", "specs", "map-layout.md")) {
+		art.MapLayout = "docs/specs/map-layout.md"
+	}
+	if fileExists(filepath.Join(projectPath, "docs", "specs", "asset-manifest.md")) {
+		art.AssetManifest = "docs/specs/asset-manifest.md"
+	}
+	if fileExists(filepath.Join(projectPath, "docs", "architecture", "asset-pipeline.md")) {
+		art.AssetPipeline = "docs/architecture/asset-pipeline.md"
 	}
 	if fileExists(filepath.Join(projectPath, "docs", "qa", "build-report.md")) {
 		art.BuildReport = "docs/qa/build-report.md"

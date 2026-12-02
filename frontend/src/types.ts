@@ -7,12 +7,17 @@ export interface Checks {
   deprecated_api_scan: CheckStatus | string;
   rojo_build: CheckStatus | string;
   mobile_audit: CheckStatus | string;
+  map_audit?: CheckStatus | string;
+  asset_budget?: CheckStatus | string;
   playtest_mcp: CheckStatus | string;
 }
 
 export interface Artifacts {
   plan?: string;
   interfaces?: string;
+  map_layout?: string;
+  asset_manifest?: string;
+  asset_pipeline?: string;
   build_report?: string;
   mobile_audit?: string;
   playtest_report?: string;

@@ -4,8 +4,8 @@ interface PhaseStepperProps {
 
 const PHASES = [
   { id: '1-planning', label: 'Plan', match: ['1-planning'] },
-  { id: '2-freeze', label: 'Freeze', match: ['2-freeze'] },
-  { id: '3-exec', label: 'Exec/Mob', match: ['3a-execution', '3b-mobile-audit'] },
+  { id: '2-freeze', label: 'Freeze/Map', match: ['2-freeze', '2b-map-design'] },
+  { id: '3-exec', label: 'Exec/3D/Mob', match: ['3a-execution', '3b-mobile-audit'] },
   { id: '4-qa', label: 'QA/Commit', match: ['4-qa', '4b-commit'] },
   { id: '5-report', label: 'Report', match: ['5-report'] },
 ];

@@ -112,7 +112,7 @@ roblox:
 	stateJSON, err := json.MarshalIndent(map[string]any{
 		"project_id":       slug,
 		"project_name":     displayName,
-		"harness_version":  "1.2",
+		"harness_version":  "1.3",
 		"iteration":        1,
 		"phase":            "1-planning",
 		"phase_label":      "Planificación",
@@ -125,17 +125,22 @@ roblox:
 			"prod_place_id":    "",
 		},
 		"checks": map[string]string{
-			"strict_scripts":      "5/5",
+			"strict_scripts":      "6/6",
 			"stylua":              "pending",
 			"luau_lsp":            "pending",
 			"deprecated_api_scan": "pending",
 			"rojo_build":          "pending",
+			"map_audit":           "pending",
+			"asset_budget":        "pending",
 			"mobile_audit":        "pending",
 			"playtest_mcp":        "pending",
 		},
 		"artifacts": map[string]any{
 			"plan":             "docs/plans/iteration-1.md",
 			"interfaces":       "docs/architecture/interfaces.md",
+			"map_layout":       nil,
+			"asset_manifest":   nil,
+			"asset_pipeline":   nil,
 			"build_report":     nil,
 			"mobile_audit":     nil,
 			"playtest_report":  nil,
@@ -228,15 +233,52 @@ lune = "lune-org/lune@0.8.9"
 	metaFolders := []string{
 		"src/ServerScriptService/Gameplay/init.meta.json",
 		"src/ServerScriptService/Economy/init.meta.json",
+		"src/ServerScriptService/World/init.meta.json",
 		"src/StarterPlayerScripts/UI/init.meta.json",
 		"src/StarterGui/init.meta.json",
 		"src/ReplicatedStorage/Modules/Gameplay/init.meta.json",
 		"src/ReplicatedStorage/Modules/Economy/init.meta.json",
+		"src/ReplicatedStorage/Modules/World/init.meta.json",
 	}
 	for _, mf := range metaFolders {
 		if err := writeRel(mf, metaJSON); err != nil {
 			return res, err
 		}
+	}
+
+	if err := writeRel("assets/blender/.gitkeep", []byte("")); err != nil {
+		return res, err
+	}
+	if err := writeRel("assets/exports/.gitkeep", []byte("")); err != nil {
+		return res, err
+	}
+
+	if err := writeRel("src/ReplicatedStorage/Assets/Catalog.luau", []byte(`--!strict
+-- Catalog.luau — Registro congelado de modelos 3D, escalas en studs y puntos de anclaje (Blender MCP → Roblox).
+
+export type AssetCategory =
+	"ModularKit"
+	| "HeroLandmark"
+	| "Prop"
+	| "GameplayInteractive"
+	| "CosmeticEconomy"
+	| "UIViewport"
+
+export type AssetEntry = {
+	AssetId: string,
+	IconAssetId: string?,
+	Category: AssetCategory,
+	SizeStuds: Vector3,
+	MaxTriangles: number,
+	CollisionFidelity: "Box" | "Hull",
+	Attachments: { string },
+}
+
+local Catalog: { [string]: AssetEntry } = table.freeze({})
+
+return Catalog
+`)); err != nil {
+		return res, err
 	}
 
 	// 7. Frozen contract skeletons & Bootstraps (Trampa 1)
@@ -391,6 +433,9 @@ local allServices: { ServiceModule } = {}
 for _, s in loadServicesFromFolder(ServerScriptService:FindFirstChild("Economy")) do
 	table.insert(allServices, s)
 end
+for _, s in loadServicesFromFolder(ServerScriptService:FindFirstChild("World")) do
+	table.insert(allServices, s)
+end
 for _, s in loadServicesFromFolder(ServerScriptService:FindFirstChild("Gameplay")) do
 	table.insert(allServices, s)
 end
@@ -445,6 +490,9 @@ end
 local allControllers: { ControllerModule } = {}
 local modules = ReplicatedStorage:FindFirstChild("Modules")
 if modules then
+	for _, c in loadControllers(modules:FindFirstChild("World")) do
+		table.insert(allControllers, c)
+	end
 	for _, c in loadControllers(modules:FindFirstChild("Gameplay")) do
 		table.insert(allControllers, c)
 	end

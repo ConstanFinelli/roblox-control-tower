@@ -54,6 +54,13 @@ export function GateInboxView({
     const list: { label: string; path: string }[] = [];
     if (artifacts.plan) list.push({ label: 'Plan', path: artifacts.plan });
     if (artifacts.interfaces) list.push({ label: 'Interfaces', path: artifacts.interfaces });
+    if (artifacts.map_layout) list.push({ label: 'Map Layout', path: artifacts.map_layout });
+    if (artifacts.asset_manifest) {
+      list.push({ label: 'Asset Manifest', path: artifacts.asset_manifest });
+    }
+    if (artifacts.asset_pipeline) {
+      list.push({ label: 'Asset Pipeline', path: artifacts.asset_pipeline });
+    }
     if (artifacts.build_report) list.push({ label: 'Build Report', path: artifacts.build_report });
     if (artifacts.mobile_audit) list.push({ label: 'Mobile Audit', path: artifacts.mobile_audit });
     if (artifacts.playtest_report) list.push({ label: 'Playtest', path: artifacts.playtest_report });

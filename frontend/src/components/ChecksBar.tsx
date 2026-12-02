@@ -35,6 +35,8 @@ export function ChecksBar({ checks, compact = true }: ChecksBarProps) {
   const items = [
     { label: 'stylua', value: checks.stylua },
     { label: 'luau-lsp', value: checks.luau_lsp },
+    ...(checks.map_audit ? [{ label: 'map', value: checks.map_audit }] : []),
+    ...(checks.asset_budget ? [{ label: '3d-budget', value: checks.asset_budget }] : []),
     { label: 'mobile', value: checks.mobile_audit },
     { label: 'rojo', value: checks.rojo_build },
     { label: 'playtest', value: checks.playtest_mcp },

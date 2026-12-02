@@ -37,6 +37,7 @@
       "enum": [
         "1-planning",
         "2-freeze",
+        "2b-map-design",
         "3a-execution",
         "3b-mobile-audit",
         "4-qa",
@@ -118,6 +119,12 @@
         "mobile_audit": {
           "$ref": "#/$defs/checkStatus"
         },
+        "map_audit": {
+          "$ref": "#/$defs/checkStatus"
+        },
+        "asset_budget": {
+          "$ref": "#/$defs/checkStatus"
+        },
         "playtest_mcp": {
           "$ref": "#/$defs/checkStatus"
         }
@@ -134,6 +141,24 @@
           ]
         },
         "interfaces": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "map_layout": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asset_manifest": {
+          "type": [
+            "string",
+            "null"
+          ]
+        },
+        "asset_pipeline": {
           "type": [
             "string",
             "null"

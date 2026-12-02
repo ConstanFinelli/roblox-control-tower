@@ -30,8 +30,8 @@ func TestComputeAndApplySync_ProtectsProjectFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ComputeSyncPlan failed: %v", err)
 	}
-	if plan.CoreVersion != "1.2.0" {
-		t.Fatalf("expected core version 1.2.0, got %q", plan.CoreVersion)
+	if plan.CoreVersion != "1.3.0" {
+		t.Fatalf("expected core version 1.3.0, got %q", plan.CoreVersion)
 	}
 	if plan.ModifiedCount != 1 {
 		t.Fatalf("expected 1 modified file (luau-style.md), got %d", plan.ModifiedCount)
