@@ -465,10 +465,13 @@ El servidor **MCP de Blender** no solo sirve para hacer edificios del mapa; act�
 | **`economy-dev`** | Mascotas coleccionables, huevos/cápsulas gacha, auras rígidas, mochilas/espadas VIP y pedestales de *Starter Pack* / Game Passes. | Aumenta drásticamente el deseo visual y la conversión de monetización sin depender de assets genéricos del Toolbox. |
 | **`ui-dev` / `mobile-ui-dev`** | Renders `.png` `512×512` con fondo transparente e iluminación de estudio (Cycles/Eevee) + variantes LOD `< 1,000 tris` para `ViewportFrame`. | Reemplaza decenas de `ViewportFrame` costosos en inventarios/tiendas móviles por íconos 2D nítidos con costo de GPU casi nulo. |
 
-### 12.3 Guardrails de Exportación Blender → Roblox
+### 12.3 Integración Exacta con `antigravity-blender-mcp` v3 (12 Tools)
 
-- **Transformaciones limpias:** `Apply All Transforms` obligatorio (`Scale = (1,1,1)`, `Rotation = (0,0,0)`), ejes FBX `-Z Forward` / `Y Up`, normales recalculadas hacia afuera y pivote en base o esquina de grilla.
-- **Presupuestos estrictos de triángulos:** `50–600` tris (micro-props/follaje), `300–1,500` tris (kits modulares/props medianos), `1,500–5,000` tris (hero landmarks/vehículos), `< 1,000` tris (`ViewportFrame`).
-- **Física y LODs en Roblox:** Prohibido `PreciseConvexDecomposition` en decoración; usar `Box`/`Hull` o colisionadores invisibles simples, y recordar que `MeshPart.RenderFidelity` es `PluginSecurity` (se configura al importar/Studio, nunca desde scripts de runtime).
+El agente `blender-3d-artist` está calibrado específicamente sobre las herramientas de **`antigravity-blender-mcp` v3** (`ws://127.0.0.1:9876`, Blender 4.2 – 5.0+):
+
+1. **Coordenadas sin errores (Z-up en Blender → Y-up en Roblox):** En Blender (`execute_bpy`, `transform_objects`, `inspect_object`) se modela siempre en **Z-up** y **metros** (`1 stud = 0.28 m` → módulos de `1.12 m / 2.24 m / 4.48 m`) descansando sobre `Z = 0` (`L.snap_to_ground`). Al llamar `import_export_asset(action="EXPORT", format="FBX"|"GLB", object_names=[...])`, el exportador convierte automáticamente `Z-up` al `Y-up` de Roblox (prohibido rotar 90° manualmente antes de exportar).
+2. **Loop Multimodal `QUAD_VIEW` + `BVHTree`:** Todo asset pasa por `transform_objects(apply_transforms=true)`, auditoría espacial `inspect_object(check_overlaps=true)` (`has_unapplied_scale == false`, `is_floating == false`, colisiones `BVHTree`), decimate controlado `modify_geometry(operation="DECIMATE")` y verificación visual 2×2 en un turno con `capture_viewport(mode="WORKBENCH", angle="QUAD_VIEW")`.
+3. **Cycles PBR Baking directo a `SurfaceAppearance` y Poly Haven CC0:** Con `polyhaven_asset` + `bake_maps(bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], auto_uv=true)` se hornean exactamente los 4 canales (`ColorMap`, `NormalMap`, `RoughnessMap`, `MetalnessMap`) listos para `SurfaceAppearance` en Roblox Studio, además de renders `.png` `512×512` transparentes (`setup_lighting_hdri(preset="THREE_POINT")` + `capture_viewport(mode="EEVEE", output_path=...)`) para íconos 2D de UI móvil.
+4. **Física y LODs en Roblox:** Prohibido `PreciseConvexDecomposition` en decoración; usar `Box`/`Hull` o colisionadores invisibles simples, y recordar que `MeshPart.RenderFidelity` es `PluginSecurity` (se configura al importar/Studio, nunca desde scripts de runtime).
 
 

@@ -52,13 +52,18 @@
 
 ---
 
-## 4. Reglas de Exportación desde Blender (MCP de Blender)
+## 4. Reglas de Exportación desde Blender (`antigravity-blender-mcp` v3)
 
-Todo modelo generado o editado mediante el **MCP de Blender** antes de exportarse a `assets/exports/` (`.fbx` o `.glb`) DEBE cumplir:
-1. **Aplicar Transformaciones (`apply_transforms`):** Ubicación en pivote lógico (base-centro para props, esquina de grilla para kits modulares), Rotación `(0, 0, 0)` y **Escala exactamente `(1.0, 1.0, 1.0)`**.
-2. **Orientación y Ejes:** Sistema **`-Z Forward`, `Y Up`** al exportar `.fbx` para coincidir con el sistema de coordenadas de Roblox.
-3. **Limpieza Topológica:** Eliminar caras internas invisibles, vértices duplicados (*Merge by Distance*), verificar normales hacia afuera (*Recalculate Outside*) y respetar el presupuesto de triángulos de la tabla anterior.
-4. **Materiales y Texturas (`SurfaceAppearance` PBR):**
-   - Preferir **paletas de color / Vertex Colors / Atlas compartidos (`512×512` o `1024×1024`)** para props repetitivos (minimiza memoria de texturas en móviles de 2–3 GB RAM).
-   - Reservar mapas PBR completos (`ColorMap`, `MetalnessMap`, `RoughnessMap`, `NormalMap` a `1024×1024`, máx `2048×2048` en hero assets) solo para piezas protagonistas.
-5. **Puntos de Anclaje para Gameplay:** Si el modelo es un arma, vehículo, mascota o estación interactiva, incluir objetos vacíos (*Empties* / `Attachment`s) con nombres canónicos (`GripAttachment`, `MuzzlePoint`, `PromptOrigin`, `SeatOrigin`) documentados en `src/ReplicatedStorage/Assets/Catalog.luau`.
+Todo modelo generado o editado mediante **`antigravity-blender-mcp` v3** antes de exportarse a `assets/exports/` (`.fbx` o `.glb`) DEBE cumplir:
+1. **Sistema de Ejes (Z-up en Blender → Y-up automático en Roblox):**
+   - Dentro de Blender (`execute_bpy`, `transform_objects`, `inspect_object`), trabaja en **Z-up** (`+Z` arriba, `-Y` frente, `+X` derecha) y en **metros** (`1 stud = 0.28 m` → módulos de `1.12 m`, `2.24 m`, `4.48 m`), apoyando la base en `Z = 0` (`L.snap_to_ground` / `snap_to_ground=true`).
+   - Al exportar con `import_export_asset(action="EXPORT", format="FBX"|"GLB")`, Blender convierte automáticamente `Z-up` al `Y-up` de Roblox. **PROHIBIDO rotar manualmente 90° en X antes de exportar.**
+2. **Verificación Espacial (`BVHTree`) y Visual (`QUAD_VIEW`) Obligatoria:**
+   - Ejecutar `transform_objects(..., apply_transforms=true)` y verificar con `inspect_object(..., check_overlaps=true)` que `has_unapplied_scale == false`, `is_floating == false` y `overlapping_objects` no tenga interpenetraciones indeseadas.
+   - Ejecutar `capture_viewport(mode="WORKBENCH", angle="QUAD_VIEW", focus_object="...")` para validar simultáneamente vistas Front, Right, Top y Perspective (y `mode="WIREFRAME"` tras `modify_geometry(operation="DECIMATE")`).
+3. **Materiales PBR, Poly Haven CC0 y Baking hacia `SurfaceAppearance`:**
+   - Preferir paletas simples / Vertex Colors para micro-props repetitivos.
+   - Para assets con `SurfaceAppearance` en Roblox, usar `bake_maps(bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], resolution=512|1024, auto_uv=true)` generando mapas limpios compatibles con `ColorMap`, `NormalMap`, `RoughnessMap` y `MetalnessMap`. Si se usan recursos de `polyhaven_asset`, registrar atribución *"Powered by Poly Haven"*.
+4. **Exportación Selectiva y Puntos de Anclaje (`EMPTY` → `Attachment`):**
+   - Pasar siempre `object_names=[...]` en `import_export_asset` para excluir luces/cámaras de estudio.
+   - Incluir objetos `EMPTY` hijos con nombres canónicos (`GripAttachment`, `MuzzlePoint`, `HitboxCenter`, `PromptOrigin`, `SeatOrigin`) documentados en `src/ReplicatedStorage/Assets/Catalog.luau`.
