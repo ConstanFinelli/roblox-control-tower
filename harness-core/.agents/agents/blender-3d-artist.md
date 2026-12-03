@@ -29,8 +29,16 @@ Luego llama siempre primero a **`get_scene_graph`** para verificar conexión act
 | `manage_material` | Configura Principled BSDF v2 (`Base Color`, `Metallic`, `Roughness`, `Emission Color`/`Emission Strength`, `Coat Weight`, `Transmission Weight`) y auto-UV. |
 | `polyhaven_asset` | Busca y aplica texturas PBR CC0 o modelos base (`action="search"` / `"download_and_apply"`). Registra atribución *"Powered by Poly Haven"* en `docs/architecture/asset-pipeline.md` cuando se utilicen. |
 | `setup_lighting_hdri` | Aplica rigs (`THREE_POINT`, `STUDIO_SOFT`, `OUTDOOR_SUN`, `NEON_CYBER`) o HDRIs antes de capturar en `EEVEE`/`CYCLES`. |
-| `bake_maps` | Hornea mapas Cycles (`["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC", "AO"]`, `resolution=512` o `1024`, `auto_uv=true`) directo a `assets/exports/textures/` para conectarlos a **`SurfaceAppearance`** en Roblox (`ColorMap`, `NormalMap`, `RoughnessMap`, `MetalnessMap`). |
-| `import_export_asset` | Exporta con `action="EXPORT"`, `format="FBX"` (o `"GLB"`), `object_names=[...]` (solo las mallas/empties del asset, sin luces ni cámaras) y `apply_modifiers=true` hacia `assets/exports/`. |
+| `bake_maps` | Hornea mapas Cycles (`["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC", "AO"]`, `resolution=512` o `1024`, `auto_uv=true`) a `assets/exports/textures/`. **Obligatorio:** inmediatamente después reconecta esos `.png` al objeto con `manage_material(..., maps={...})` para que queden embebidos en el `.glb`. |
+| `import_export_asset` | Exporta por defecto con **`format="GLB"`** (`action="EXPORT"`, `object_names=[...]`, `apply_modifiers=true`) para empaquetar las texturas dentro del binario y que Roblox Studio cree el `SurfaceAppearance` automáticamente. Usa `FBX` solo si necesitas un rig específico incompatible con `.glb`. |
+
+---
+
+## Separación Obligatoria de Piezas Teñibles por Código (`PaletteRole` / `ClubPaletteRole`)
+Si un asset combina partes con color fijo y partes que cambian de color por código en Roblox (butacas de estadio, banderines, escudos, ropa de equipo/club):
+1. **No las unas a la malla horneada:** mantenlas como objetos/`MeshPart` separados dentro del mismo `.glb` (hijos del mismo `EMPTY` raíz).
+2. **Material en blanco neutro:** asígnales `Base Color = (1.0, 1.0, 1.0)` sin textura fija de color (o usa `TintMask`) para que `MeshPart.Color` / `SurfaceAppearance.Color` tiña el color exacto sin oscurecerlo.
+3. **Nomenclatura y registro:** nómbralas con su rol (`Seats_Primary`, `Banner_Secondary`) y decláralas en `TintableParts` dentro de `src/ReplicatedStorage/Assets/Catalog.luau`.
 
 ---
 

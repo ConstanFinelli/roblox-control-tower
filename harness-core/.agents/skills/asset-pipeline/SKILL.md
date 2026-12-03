@@ -20,13 +20,14 @@ description: Fase 3A del harness v1.3. Opera antigravity-blender-mcp v3 (QUAD_VI
    - Llama **`inspect_object(object_name="...", check_overlaps=true)`** y confirma `has_unapplied_scale == false`, `is_floating == false` y triángulos dentro del rango permitido (`≤ 600` micro-props, `≤ 1,500` modulares, `≤ 5,000` hero).
    - Llama **`capture_viewport(mode="WORKBENCH", angle="QUAD_VIEW", focus_object="...")`** y corrige cualquier desproporción o interpenetración vista en Front/Right/Top/Perspective.
 
-4. **Texturizado PBR (`SurfaceAppearance`) y Renders 2D para UI:**
-   - Para materiales PBR complejos o de `polyhaven_asset`, hornea con **`bake_maps(object_name="...", bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], output_dir=".../assets/exports/textures", resolution=1024, auto_uv=true)`**.
-   - Para íconos 2D de tienda/inventario (`ui-dev` / `mobile-ui-dev`), activa transparencia de film (`scene.render.film_transparent = True`), ilumina con `setup_lighting_hdri(preset="THREE_POINT")` y renderiza con **`capture_viewport(mode="EEVEE", angle="PERSPECTIVE", focus_object="...", resolution=512, output_path=".../assets/exports/icons/<AssetKey>.png")`**.
+4. **Texturizado PBR Embebido (`SurfaceAppearance` Automático), Piezas Teñibles y Renders UI:**
+   - **Piezas de color fijo:** Hornea con **`bake_maps(object_name="...", bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], output_dir=".../assets/exports/textures", resolution=1024, auto_uv=true)`** (o aplica paleta UV) y **reconecta obligatoriamente** los mapas resultantes al `Principled BSDF` mediante **`manage_material(object_name="...", maps={diffuse, normal, roughness, metallic})`** antes de exportar.
+   - **Piezas teñibles por código (`PaletteRole` / `ClubPaletteRole`):** Mantén butacas, banderines o elementos de equipo/club como objetos separados en **blanco puro `(1.0, 1.0, 1.0)`** sin textura de color fija, nombrados con su rol (`*_Primary`, `*_Secondary`, `*_Accent`).
+   - **Íconos 2D para UI (`ui-dev` / `mobile-ui-dev`):** Activa `scene.render.film_transparent = True`, ilumina con `setup_lighting_hdri(preset="THREE_POINT")` y renderiza con **`capture_viewport(mode="EEVEE", angle="PERSPECTIVE", focus_object="...", resolution=512, output_path=".../assets/exports/icons/<AssetKey>.png")`**.
 
-5. **Exportación Selectiva y Catálogo `--!strict`:**
-   - Exporta cada pieza con **`import_export_asset(action="EXPORT", format="FBX", file_path=".../assets/exports/<AssetKey>.fbx", object_names=[...], apply_modifiers=true)`** (sin rotar 90° manualmente; el exportador convierte Z-up a Y-up de Roblox).
-   - Registra dimensiones, `CollisionFidelity`, `Attachment`s y `AssetId`s en `src/ReplicatedStorage/Assets/Catalog.luau` (`table.freeze`) y el resumen de triángulos/texturas en `docs/architecture/asset-pipeline.md`.
+5. **Exportación Selectiva en `.glb` y Catálogo `--!strict`:**
+   - Exporta con **`import_export_asset(action="EXPORT", format="GLB", file_path=".../assets/exports/<AssetKey>.glb", object_names=[...], apply_modifiers=true)`** para que todas las texturas conectadas queden empaquetadas dentro del `.glb` y Roblox Studio genere automáticamente el `SurfaceAppearance` con colores exactos (sin rotar 90° manualmente; el exportador convierte Z-up a Y-up).
+   - Registra dimensiones, `CollisionFidelity`, `Attachment`s, `TintableParts` (`PaletteRole` / `ClubPaletteRole`) y `AssetId`s en `src/ReplicatedStorage/Assets/Catalog.luau` (`table.freeze`) y el resumen de triángulos/texturas en `docs/architecture/asset-pipeline.md`.
 
 ## Actualización Obligatoria de `.agents/state.json` (Harness v1.3)
 Al finalizar, actualiza `.agents/state.json` preservando campos existentes y estableciendo:

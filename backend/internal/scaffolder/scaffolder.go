@@ -272,6 +272,7 @@ export type AssetEntry = {
 	MaxTriangles: number,
 	CollisionFidelity: "Box" | "Hull",
 	Attachments: { string },
+	TintableParts: { [string]: string }?, -- ej. { Seats_Primary = "Primary", Banner_Secondary = "Secondary" } (MeshParts blancos teñibles por PaletteRole / ClubPaletteRole)
 }
 
 local Catalog: { [string]: AssetEntry } = table.freeze({})

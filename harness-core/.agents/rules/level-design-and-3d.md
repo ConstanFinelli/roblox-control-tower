@@ -61,9 +61,11 @@ Todo modelo generado o editado mediante **`antigravity-blender-mcp` v3** antes d
 2. **Verificación Espacial (`BVHTree`) y Visual (`QUAD_VIEW`) Obligatoria:**
    - Ejecutar `transform_objects(..., apply_transforms=true)` y verificar con `inspect_object(..., check_overlaps=true)` que `has_unapplied_scale == false`, `is_floating == false` y `overlapping_objects` no tenga interpenetraciones indeseadas.
    - Ejecutar `capture_viewport(mode="WORKBENCH", angle="QUAD_VIEW", focus_object="...")` para validar simultáneamente vistas Front, Right, Top y Perspective (y `mode="WIREFRAME"` tras `modify_geometry(operation="DECIMATE")`).
-3. **Materiales PBR, Poly Haven CC0 y Baking hacia `SurfaceAppearance`:**
-   - Preferir paletas simples / Vertex Colors para micro-props repetitivos.
-   - Para assets con `SurfaceAppearance` en Roblox, usar `bake_maps(bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], resolution=512|1024, auto_uv=true)` generando mapas limpios compatibles con `ColorMap`, `NormalMap`, `RoughnessMap` y `MetalnessMap`. Si se usan recursos de `polyhaven_asset`, registrar atribución *"Powered by Poly Haven"*.
-4. **Exportación Selectiva y Puntos de Anclaje (`EMPTY` → `Attachment`):**
+3. **Materiales PBR, Textura Embebida en `.glb` → `SurfaceAppearance` Automático:**
+   - **Formato por defecto: `.glb` (`format="GLB"`).** A diferencia de `FBX` (que en el exportador local no incrusta texturas por defecto), `.glb` empaqueta automáticamente todas las texturas conectadas al `Principled BSDF` para que Roblox Studio genere el `SurfaceAppearance` con los colores exactos al importar.
+   - **Paso puente obligatorio tras hornear:** Después de ejecutar `bake_maps(bake_types=["DIFFUSE", "NORMAL", "ROUGHNESS", "METALLIC"], resolution=512|1024, auto_uv=true)` (o generar una paleta UV), **siempre conectar los mapas resultantes al material del objeto con `manage_material(object_name=..., maps={diffuse, normal, roughness, metallic})`** antes de llamar a `import_export_asset(action="EXPORT", format="GLB", ...)`. Si se usan recursos de `polyhaven_asset`, registrar atribución *"Powered by Poly Haven"*.
+4. **Piezas Teñibles por Código (`PaletteRole` / `ClubPaletteRole`):**
+   - Toda pieza que deba cambiar de color en tiempo de ejecución según el club, equipo o skin del jugador (butacas, banderines, pancartas, detalles de equipamiento) **DEBE mantenerse como objeto / `MeshPart` separado en blanco neutro `(1.0, 1.0, 1.0)`** sin textura fija de color horneada (o usando `TintMask` si lleva detalle PBR), con nombre claro (`*_Primary`, `*_Secondary`, `*_Accent`) y su rol registrado en `Catalog.luau` para teñirlo desde Luau.
+5. **Exportación Selectiva y Puntos de Anclaje (`EMPTY` → `Attachment`):**
    - Pasar siempre `object_names=[...]` en `import_export_asset` para excluir luces/cámaras de estudio.
    - Incluir objetos `EMPTY` hijos con nombres canónicos (`GripAttachment`, `MuzzlePoint`, `HitboxCenter`, `PromptOrigin`, `SeatOrigin`) documentados en `src/ReplicatedStorage/Assets/Catalog.luau`.
