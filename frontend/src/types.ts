@@ -150,12 +150,29 @@ export interface HarnessProjectStatus {
   up_to_date: boolean;
 }
 
+export interface SyncApplyOptions {
+  create_branch: boolean;
+  auto_commit: boolean;
+  auto_push: boolean;
+  confirm_push: boolean;
+}
+
 export interface SyncApplyResult {
   project_id: string;
   core_version: string;
   branch_created?: string;
   updated_files: string[];
   skipped_protected: string[];
+  commit_sha?: string;
+  commit_message?: string;
+  pushed?: boolean;
+  push_output?: string;
+}
+
+export interface SyncAllResult {
+  core_version: string;
+  results: SyncApplyResult[];
+  errors?: string[];
 }
 
 export interface ScaffoldRequest {

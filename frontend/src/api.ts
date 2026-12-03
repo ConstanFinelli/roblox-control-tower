@@ -15,6 +15,8 @@ import type {
   ProjectSummary,
   ScaffoldRequest,
   ScaffoldResult,
+  SyncAllResult,
+  SyncApplyOptions,
   SyncApplyResult,
   SyncPlan,
   TelemetryEvent,
@@ -98,12 +100,25 @@ export async function fetchSyncPlan(projectId: string): Promise<SyncPlan> {
 
 export async function applyProjectSync(
   projectId: string,
-  createBranch: boolean,
+  opts: SyncApplyOptions,
 ): Promise<SyncApplyResult> {
   const res = await fetch(`/api/projects/${encodeURIComponent(projectId)}/sync`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify({ create_branch: createBranch }),
+    body: JSON.stringify(opts),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function syncAllProjects(opts: SyncApplyOptions): Promise<SyncAllResult> {
+  const res = await fetch('/api/harness/sync-all', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(opts),
   });
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));

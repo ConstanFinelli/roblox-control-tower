@@ -2,8 +2,12 @@ package harnesssync
 
 import (
 	"os"
+	"os/exec"
 	"path/filepath"
+	"strings"
 	"testing"
+
+	"roblox-control-tower/backend/internal/models"
 )
 
 func TestComputeAndApplySync_ProtectsProjectFiles(t *testing.T) {
@@ -65,5 +69,68 @@ func TestComputeAndApplySync_ProtectsProjectFiles(t *testing.T) {
 	}
 	if plan2.AddedCount != 0 || plan2.ModifiedCount != 0 {
 		t.Fatalf("expected 0 pending changes after sync, got added=%d modified=%d", plan2.AddedCount, plan2.ModifiedCount)
+	}
+}
+
+func TestApplySyncWithOptions_AutoCommitIsolatedAndPushGuard(t *testing.T) {
+	coreDir := filepath.Join("..", "..", "..", "harness-core")
+	projDir := t.TempDir()
+
+	run := func(args ...string) {
+		t.Helper()
+		cmd := exec.Command("git", append([]string{"-C", projDir}, args...)...)
+		if out, err := cmd.CombinedOutput(); err != nil {
+			t.Fatalf("git %v failed: %v\n%s", args, err, string(out))
+		}
+	}
+
+	run("init")
+	run("config", "user.email", "test@example.com")
+	run("config", "user.name", "Test User")
+
+	if err := os.MkdirAll(filepath.Join(projDir, "src"), 0o755); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.WriteFile(filepath.Join(projDir, "README.md"), []byte("# Init\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+	run("add", "README.md")
+	run("commit", "-m", "init")
+
+	// Uncommitted work in src/ must NEVER be included in the harness sync commit.
+	if err := os.WriteFile(filepath.Join(projDir, "src", "WIP.luau"), []byte("--!strict\nreturn {}\n"), 0o644); err != nil {
+		t.Fatal(err)
+	}
+
+	// 1. Guard: AutoPush without ConfirmPush must be rejected.
+	if _, err := ApplySyncWithOptions(coreDir, projDir, models.SyncApplyRequest{
+		AutoCommit:  true,
+		AutoPush:    true,
+		ConfirmPush: false,
+	}); err == nil {
+		t.Fatalf("expected error when AutoPush=true and ConfirmPush=false")
+	}
+
+	// 2. AutoCommit commits only .agents/ files and leaves src/WIP.luau untouched in working tree.
+	res, err := ApplySyncWithOptions(coreDir, projDir, models.SyncApplyRequest{
+		AutoCommit: true,
+	})
+	if err != nil {
+		t.Fatalf("ApplySyncWithOptions failed: %v", err)
+	}
+	if res.CommitSHA == "" || !strings.Contains(res.CommitMessage, "1.3.0") {
+		t.Fatalf("expected commit sha and v1.3.0 message, got sha=%q msg=%q", res.CommitSHA, res.CommitMessage)
+	}
+
+	outBytes, err := exec.Command("git", "-C", projDir, "status", "--porcelain", "-uall").Output()
+	if err != nil {
+		t.Fatal(err)
+	}
+	status := string(outBytes)
+	if !strings.Contains(status, "?? src/WIP.luau") {
+		t.Fatalf("expected src/WIP.luau to stay untracked outside commit, status:\n%s", status)
+	}
+	if strings.Contains(status, ".agents/") {
+		t.Fatalf("expected .agents/ files to be committed cleanly, status:\n%s", status)
 	}
 }

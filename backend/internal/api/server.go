@@ -137,6 +137,7 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("GET /api/gates", s.handleListGates)
 	mux.HandleFunc("POST /api/projects/{id}/gates", s.handleDecideGate)
 	mux.HandleFunc("GET /api/harness/status", s.handleHarnessStatus)
+	mux.HandleFunc("POST /api/harness/sync-all", s.handleSyncAll)
 	mux.HandleFunc("GET /api/projects/{id}/sync-plan", s.handleSyncPlan)
 	mux.HandleFunc("POST /api/projects/{id}/sync", s.handleApplySync)
 	mux.HandleFunc("POST /api/scaffold", s.handleScaffold)
@@ -544,7 +545,7 @@ func (s *Server) handleApplySync(w http.ResponseWriter, r *http.Request) {
 		_ = json.NewDecoder(r.Body).Decode(&req)
 	}
 
-	result, err := harnesssync.ApplySync(s.coreDir, summary.LocalPath, req.CreateBranch)
+	result, err := harnesssync.ApplySyncWithOptions(s.coreDir, summary.LocalPath, req)
 	if err != nil {
 		writeError(w, http.StatusBadRequest, err.Error())
 		return
@@ -557,6 +558,56 @@ func (s *Server) handleApplySync(w http.ResponseWriter, r *http.Request) {
 	}
 	s.Broadcast("project_updated", id)
 	writeJSON(w, http.StatusOK, result)
+}
+
+func (s *Server) handleSyncAll(w http.ResponseWriter, r *http.Request) {
+	var req models.SyncApplyRequest
+	if r.Body != nil {
+		_ = json.NewDecoder(r.Body).Decode(&req)
+	}
+	if req.AutoPush && !req.ConfirmPush {
+		writeError(w, http.StatusBadRequest, "auto_push requiere confirmación explícita (confirm_push: true)")
+		return
+	}
+
+	projects, err := s.store.ListProjectSummaries()
+	if err != nil {
+		writeError(w, http.StatusInternalServerError, err.Error())
+		return
+	}
+
+	coreVersion := harnesssync.ReadCoreVersion(s.coreDir)
+	results := make([]models.SyncApplyResult, 0)
+	var errs []string
+
+	for _, p := range projects {
+		plan, err := harnesssync.ComputeSyncPlan(s.coreDir, p.LocalPath, p.ID, p.Name, p.HarnessVersion)
+		if err != nil {
+			errs = append(errs, p.ID+": "+err.Error())
+			continue
+		}
+		if plan.AddedCount == 0 && plan.ModifiedCount == 0 {
+			continue
+		}
+		res, err := harnesssync.ApplySyncWithOptions(s.coreDir, p.LocalPath, req)
+		res.ProjectID = p.ID
+		if err != nil {
+			errs = append(errs, p.ID+": "+err.Error())
+		} else {
+			results = append(results, res)
+		}
+		if proj, st, scanErr := scanner.ScanProject(p.LocalPath); scanErr == nil {
+			_ = s.store.UpsertProject(proj)
+			_ = s.store.UpsertProjectState(st)
+		}
+	}
+
+	s.Broadcast("scan_completed", "")
+	writeJSON(w, http.StatusOK, map[string]any{
+		"core_version": coreVersion,
+		"results":      results,
+		"errors":       errs,
+	})
 }
 
 func (s *Server) handleScaffold(w http.ResponseWriter, r *http.Request) {

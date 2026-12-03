@@ -4,10 +4,12 @@ import {
   Diff,
   FolderPlus,
   GitBranch,
+  GitCommit,
   Lock,
   RefreshCw,
   ShieldCheck,
   Sparkles,
+  UploadCloud,
   X,
 } from 'lucide-react';
 import {
@@ -15,10 +17,13 @@ import {
   fetchHarnessStatus,
   fetchSyncPlan,
   scaffoldProject,
+  syncAllProjects,
 } from '../api';
 import type {
   HarnessProjectStatus,
   ScaffoldResult,
+  SyncAllResult,
+  SyncApplyOptions,
   SyncApplyResult,
   SyncPlan,
 } from '../types';
@@ -33,12 +38,16 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState<string | null>(null);
 
-  // Diff modal state
+  // Diff modal & sync options state
   const [activePlan, setActivePlan] = useState<SyncPlan | null>(null);
   const [loadingPlan, setLoadingPlan] = useState(false);
   const [createBranch, setCreateBranch] = useState(false);
+  const [autoCommit, setAutoCommit] = useState(true);
+  const [autoPush, setAutoPush] = useState(false);
   const [syncingId, setSyncingId] = useState<string | null>(null);
+  const [syncingAll, setSyncingAll] = useState(false);
   const [syncResult, setSyncResult] = useState<SyncApplyResult | null>(null);
+  const [syncAllResult, setSyncAllResult] = useState<SyncAllResult | null>(null);
 
   // Scaffolder state
   const [slug, setSlug] = useState('');
@@ -83,11 +92,35 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
     }
   };
 
+  const buildSyncOptions = (): SyncApplyOptions | null => {
+    if (autoPush) {
+      if (!autoCommit) {
+        setError('Para hacer push automático debes activar también Auto-commit .agents/.');
+        return null;
+      }
+      const ok = window.confirm(
+        createBranch
+          ? '¿Confirmas sincronizar .agents/, commitear en una nueva rama y hacer git push -u origin?'
+          : '¿Confirmas sincronizar .agents/, commitear y ejecutar git push al remoto?',
+      );
+      if (!ok) return null;
+    }
+    return {
+      create_branch: createBranch,
+      auto_commit: autoCommit,
+      auto_push: autoPush,
+      confirm_push: autoPush,
+    };
+  };
+
   const handleApplySync = async (projectId: string) => {
+    const opts = buildSyncOptions();
+    if (!opts) return;
     setSyncingId(projectId);
     setError(null);
+    setSyncAllResult(null);
     try {
-      const res = await applyProjectSync(projectId, createBranch);
+      const res = await applyProjectSync(projectId, opts);
       setSyncResult(res);
       await loadStatus();
       onProjectsChanged();
@@ -99,6 +132,24 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
       setError(err instanceof Error ? err.message : 'Error aplicando Template Sync');
     } finally {
       setSyncingId(null);
+    }
+  };
+
+  const handleSyncAll = async () => {
+    const opts = buildSyncOptions();
+    if (!opts) return;
+    setSyncingAll(true);
+    setError(null);
+    setSyncResult(null);
+    try {
+      const res = await syncAllProjects(opts);
+      setSyncAllResult(res);
+      await loadStatus();
+      onProjectsChanged();
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Error en Sincronizar Todos');
+    } finally {
+      setSyncingAll(false);
     }
   };
 
@@ -145,14 +196,30 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
           </p>
         </div>
 
-        <button
-          type="button"
-          onClick={loadStatus}
-          className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
-        >
-          <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
-          Recalcular Diffs
-        </button>
+        <div className="flex flex-wrap items-center gap-2">
+          {statuses.some((s) => s.added_count + s.modified_count > 0) && (
+            <button
+              type="button"
+              disabled={syncingAll || loading}
+              onClick={handleSyncAll}
+              className="inline-flex items-center gap-1.5 rounded-lg bg-indigo-600 px-3 py-1.5 text-xs font-semibold text-white hover:bg-indigo-500 disabled:opacity-50"
+            >
+              <UploadCloud className={`h-3.5 w-3.5 ${syncingAll ? 'animate-pulse' : ''}`} />
+              {syncingAll
+                ? 'Sincronizando...'
+                : `Sincronizar Todos (${statuses.filter((s) => s.added_count + s.modified_count > 0).length})`}
+            </button>
+          )}
+
+          <button
+            type="button"
+            onClick={loadStatus}
+            className="inline-flex items-center gap-1.5 rounded-lg border border-zinc-800 bg-zinc-900 px-3 py-1.5 text-xs font-medium text-zinc-200 hover:bg-zinc-800"
+          >
+            <RefreshCw className={`h-3.5 w-3.5 ${loading ? 'animate-spin' : ''}`} />
+            Recalcular Diffs
+          </button>
+        </div>
       </div>
 
       {error && (
@@ -165,7 +232,34 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
         <div className="rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
           Sync aplicado a <strong>{syncResult.project_id}</strong> (core v{syncResult.core_version}):{' '}
           {syncResult.updated_files?.length || 0} archivo(s) actualizados
-          {syncResult.branch_created ? ` en rama ${syncResult.branch_created}` : ''}.
+          {syncResult.branch_created ? ` · rama ${syncResult.branch_created}` : ''}
+          {syncResult.commit_sha ? ` · commit ${syncResult.commit_sha}` : ''}
+          {syncResult.pushed ? ' · push OK' : ''}.
+        </div>
+      )}
+
+      {syncAllResult && (
+        <div className="space-y-1.5 rounded-xl border border-emerald-500/40 bg-emerald-500/10 px-4 py-3 text-xs text-emerald-200">
+          <div className="font-semibold">
+            Sync masivo v{syncAllResult.core_version}: {syncAllResult.results.length} proyecto(s)
+            actualizados
+          </div>
+          {syncAllResult.results.length > 0 && (
+            <ul className="space-y-0.5 font-mono text-[11px]">
+              {syncAllResult.results.map((r) => (
+                <li key={r.project_id}>
+                  ✓ {r.project_id}: {r.updated_files?.length || 0} archivos
+                  {r.commit_sha ? ` · commit ${r.commit_sha}` : ''}
+                  {r.pushed ? ' · push OK' : ''}
+                </li>
+              ))}
+            </ul>
+          )}
+          {syncAllResult.errors && syncAllResult.errors.length > 0 && (
+            <div className="rounded border border-rose-500/40 bg-rose-500/15 px-2.5 py-1.5 text-rose-200">
+              Errores: {syncAllResult.errors.join(' | ')}
+            </div>
+          )}
         </div>
       )}
 
@@ -177,16 +271,44 @@ export function HarnessView({ onProjectsChanged }: HarnessViewProps) {
               <ShieldCheck className="h-4 w-4 text-indigo-400" />
               Template Sync contra harness-core v{coreVersion}
             </h3>
-            <label className="flex cursor-pointer items-center gap-1.5 text-xs text-zinc-400">
-              <input
-                type="checkbox"
-                checked={createBranch}
-                onChange={(e) => setCreateBranch(e.target.checked)}
-                className="rounded border-zinc-700 bg-zinc-950 text-indigo-500"
-              />
-              <GitBranch className="h-3.5 w-3.5" />
-              Crear rama Git al sincronizar
-            </label>
+            <div className="flex flex-wrap items-center gap-3 text-xs text-zinc-400">
+              <label className="flex cursor-pointer items-center gap-1.5" title="Hace commit solo con los archivos de .agents/ actualizados">
+                <input
+                  type="checkbox"
+                  checked={autoCommit}
+                  onChange={(e) => {
+                    setAutoCommit(e.target.checked);
+                    if (!e.target.checked) setAutoPush(false);
+                  }}
+                  className="rounded border-zinc-700 bg-zinc-950 text-indigo-500"
+                />
+                <GitCommit className="h-3.5 w-3.5 text-emerald-400" />
+                Auto-commit .agents/
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-1.5" title="Ejecuta git push después del commit (pide confirmación)">
+                <input
+                  type="checkbox"
+                  checked={autoPush}
+                  disabled={!autoCommit}
+                  onChange={(e) => setAutoPush(e.target.checked)}
+                  className="rounded border-zinc-700 bg-zinc-950 text-indigo-500 disabled:opacity-40"
+                />
+                <UploadCloud className="h-3.5 w-3.5 text-cyan-400" />
+                Push tras commit
+              </label>
+
+              <label className="flex cursor-pointer items-center gap-1.5">
+                <input
+                  type="checkbox"
+                  checked={createBranch}
+                  onChange={(e) => setCreateBranch(e.target.checked)}
+                  className="rounded border-zinc-700 bg-zinc-950 text-indigo-500"
+                />
+                <GitBranch className="h-3.5 w-3.5" />
+                Crear rama Git
+              </label>
+            </div>
           </div>
 
           <div className="space-y-2">

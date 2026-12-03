@@ -186,6 +186,9 @@ type HarnessProjectStatus struct {
 // SyncApplyRequest configures how Template Sync is applied to a project.
 type SyncApplyRequest struct {
 	CreateBranch bool `json:"create_branch"`
+	AutoCommit   bool `json:"auto_commit"`
+	AutoPush     bool `json:"auto_push"`
+	ConfirmPush  bool `json:"confirm_push"`
 }
 
 // SyncApplyResult reports which files were updated by Template Sync.
@@ -195,6 +198,10 @@ type SyncApplyResult struct {
 	BranchCreated    string   `json:"branch_created,omitempty"`
 	UpdatedFiles     []string `json:"updated_files"`
 	SkippedProtected []string `json:"skipped_protected"`
+	CommitSHA        string   `json:"commit_sha,omitempty"`
+	CommitMessage    string   `json:"commit_message,omitempty"`
+	Pushed           bool     `json:"pushed"`
+	PushOutput       string   `json:"push_output,omitempty"`
 }
 
 // ScaffoldRequest defines parameters for generating a new Roblox game repository.

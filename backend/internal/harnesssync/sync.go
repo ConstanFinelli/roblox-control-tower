@@ -134,6 +134,21 @@ func ComputeSyncPlan(coreDir, projectPath, projectID, projectName, currentVersio
 
 // ApplySync copies syncable harness-core files into projectPath while leaving protected files untouched.
 func ApplySync(coreDir, projectPath string, createBranch bool) (models.SyncApplyResult, error) {
+	return ApplySyncWithOptions(coreDir, projectPath, models.SyncApplyRequest{
+		CreateBranch: createBranch,
+	})
+}
+
+// ApplySyncWithOptions copies syncable harness-core files and optionally creates an isolated
+// atomic commit for .agents/ files and/or executes an explicitly confirmed git push.
+func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequest) (models.SyncApplyResult, error) {
+	if opts.AutoPush && !opts.ConfirmPush {
+		return models.SyncApplyResult{}, errors.New("auto_push requiere confirmación explícita (confirm_push: true)")
+	}
+	if opts.AutoPush && !opts.AutoCommit {
+		return models.SyncApplyResult{}, errors.New("auto_push requiere auto_commit: true")
+	}
+
 	coreVersion := ReadCoreVersion(coreDir)
 	coreFiles, err := ListCoreSyncFiles(coreDir)
 	if err != nil {
@@ -145,7 +160,7 @@ func ApplySync(coreDir, projectPath string, createBranch bool) (models.SyncApply
 		SkippedProtected: append([]string{}, protectedPaths...),
 	}
 
-	if createBranch {
+	if opts.CreateBranch {
 		branchName := "chore/harness-sync-v" + coreVersion
 		if err := ensureCleanAndSwitchBranch(projectPath, branchName); err != nil {
 			return res, err
@@ -174,6 +189,39 @@ func ApplySync(coreDir, projectPath string, createBranch bool) (models.SyncApply
 		res.UpdatedFiles = append(res.UpdatedFiles, rel)
 	}
 
+	if opts.AutoCommit && len(res.UpdatedFiles) > 0 {
+		if _, err := os.Stat(filepath.Join(projectPath, ".git")); err != nil {
+			return res, errors.New("el proyecto no es un repositorio git; no se pudo hacer commit")
+		}
+		addArgs := append([]string{"add", "--"}, res.UpdatedFiles...)
+		if _, err := runGit(projectPath, addArgs...); err != nil {
+			return res, fmt.Errorf("git add falló: %w", err)
+		}
+		commitMsg := fmt.Sprintf("chore(harness): sync harness-core v%s", coreVersion)
+		if _, err := runGit(projectPath, "commit", "-m", commitMsg); err != nil {
+			return res, fmt.Errorf("git commit falló: %w", err)
+		}
+		if sha, err := runGit(projectPath, "rev-parse", "--short", "HEAD"); err == nil {
+			res.CommitSHA = strings.TrimSpace(sha)
+		}
+		res.CommitMessage = commitMsg
+	}
+
+	if opts.AutoPush && opts.ConfirmPush && res.CommitSHA != "" {
+		var pushArgs []string
+		if res.BranchCreated != "" {
+			pushArgs = []string{"push", "-u", "origin", res.BranchCreated}
+		} else {
+			pushArgs = []string{"push"}
+		}
+		out, err := runGitWithTimeout(projectPath, 30*time.Second, pushArgs...)
+		if err != nil {
+			return res, fmt.Errorf("git push falló: %w", err)
+		}
+		res.Pushed = true
+		res.PushOutput = strings.TrimSpace(out)
+	}
+
 	return res, nil
 }
 
@@ -195,7 +243,11 @@ func ensureCleanAndSwitchBranch(projectPath, branchName string) error {
 }
 
 func runGit(projectPath string, args ...string) (string, error) {
-	ctx, cancel := context.WithTimeout(context.Background(), 5*time.Second)
+	return runGitWithTimeout(projectPath, 8*time.Second, args...)
+}
+
+func runGitWithTimeout(projectPath string, timeout time.Duration, args ...string) (string, error) {
+	ctx, cancel := context.WithTimeout(context.Background(), timeout)
 	defer cancel()
 	cmd := exec.CommandContext(ctx, "git", append([]string{"-C", projectPath}, args...)...)
 	var out bytes.Buffer
@@ -205,7 +257,11 @@ func runGit(projectPath string, args ...string) (string, error) {
 	if err := cmd.Run(); err != nil {
 		return "", fmt.Errorf("%w: %s", err, strings.TrimSpace(stderr.String()))
 	}
-	return out.String(), nil
+	combined := strings.TrimSpace(out.String())
+	if combined == "" {
+		combined = strings.TrimSpace(stderr.String())
+	}
+	return combined, nil
 }
 
 func formatAddedPreview(src []byte) string {
