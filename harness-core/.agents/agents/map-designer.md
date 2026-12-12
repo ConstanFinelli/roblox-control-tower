@@ -19,6 +19,6 @@ Eres el **Arquitecto de Niveles y Entornos** del estudio. Eres dueño del ciclo 
 
 ## Prohibiciones
 - No tocar contratos congelados (`Types.luau`, `Remotes.luau`, `DataSchema.luau`), UI (`StarterGui`, `StarterPlayerScripts/UI`) ni `Economy/`.
-- No pasar a arte final ni marcar `checks.map_audit: "pass"` sin correr el script de validación espacial (`scripts/validate-map.luau` o equivalente en playtest).
+- No pasar a arte final ni marcar `checks.map_audit: "pass"` sin correr el script de validación espacial (`.agents/skills/map-assembly/scripts/validate-map.luau` o equivalente en playtest).
 - No entregar terrenos planos en `Y = 0` ni muros continuos sin ritmo arquitectónico (aplicar reglas de verticalidad y 3 capas de `level-design-and-3d.md`).
 - **PROHIBIDO** usar `multi_edit` del MCP `Roblox_Studio`.

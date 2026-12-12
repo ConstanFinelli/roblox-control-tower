@@ -23,16 +23,21 @@ description: Fase 3A-bis del harness v1.4. Ensambla el mapa final reemplazando e
 4. **Atmósfera, Iluminación y Post-Procesado:**
    - Implementa/actualiza `src/ReplicatedStorage/Modules/World/AtmospherePreset.luau` aplicando exactamente los valores de la **Art Bible** (`Lighting`, `Atmosphere`, `Sky`, `BloomEffect`, `ColorCorrectionEffect`, `SunRaysEffect` si aplica).
    - Verifica contraste de lectura: el jugador debe distinguir en `< 1 s` el suelo caminable, los interactuables (color acento) y las zonas de peligro.
-
 5. **Validación Espacial Determinística (Gate Obligatorio de `map_audit`):**
-   - Ejecuta el validador automatizado (`scripts/validate-map.luau` vía Lune o inspección en playtest vía MCP `Roblox_Studio` en modo solo lectura) y registra el resultado en `docs/qa/map-audit.md`.
-   - El gate **DEBE fallar** (`checks.map_audit = "fail"`) si se detecta cualquiera de estos casos:
-     1. Alguna pieza estructural o decorativa con `Anchored == false`.
-     2. Algún prop o módulo flotando (`> 0.15 studs` sobre el soporte por raycast `-Y` sin tag `IntentionalFloating`).
-     3. Algún prop decorativo o follaje con `CollisionFidelity == PreciseConvexDecomposition` o `CanCollide == true` dentro de zonas de flujo.
-     4. Distancias reales desde `SpawnLocation` fuera de rango (`> 110 studs` al portal/acción principal o `> 180 studs` a tiendas del Hub).
-     5. Altura libre sobre `SpawnLocation` o pasillos principales `< 14 studs`.
-     6. Presencia de primitivas de greybox residuales en modo `"Final"`.
+   - Ejecuta el validador automatizado desde esta skill según el tipo de mapa y registra el reporte en `docs/qa/map-audit.md`:
+     - **Mapas estáticos / empaquetados en `.rbxl` (Lune CLI):**
+       ```bash
+       rojo build -o build.rbxl
+       lune run .agents/skills/map-assembly/scripts/validate-map.luau build.rbxl --mode=Final --out=docs/qa/map-audit.md
+       ```
+     - **Mapas procedurales en runtime o con `Workspace.Terrain` (Studio Playtest vía MCP `Roblox_Studio`):** lee `.agents/skills/map-assembly/scripts/runtime-audit.luau`, ejecútalo de forma efímera durante el playtest (sin escribir en `src/` ni modificar el Place) y guarda su salida Markdown en `docs/qa/map-audit.md`.
+   - El gate **DEBE fallar** (`checks.map_audit = "fail"`) si el validador devuelve código de salida `1` o `passed == false` por cualquiera de estos casos:
+     1. Alguna pieza estructural o decorativa con `Anchored == false` (sin tag `AllowedUnanchored`).
+     2. Algún prop o módulo flotando (`> 0.15 studs` sobre su soporte por proyección AABB o raycast `-Y`, sin tag `IntentionalFloating`).
+     3. Algún prop decorativo o follaje (`MicroProp` / `Foliage`) con `CollisionFidelity == PreciseConvexDecomposition` o `CanCollide == true`.
+     4. Distancias reales desde `SpawnLocation` fuera de rango (`> 110 studs` a `PrimaryAction` o `> 180 studs` a `HubShop`).
+     5. Altura libre sobre `SpawnLocation`, pasillos (`Corridor`) o puertas (`Doorway`) `< 14 studs`.
+     6. Presencia de primitivas con tag `Greybox` residuales en modo `"Final"`.
 
 ## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
 Preserva campos existentes y actualiza:

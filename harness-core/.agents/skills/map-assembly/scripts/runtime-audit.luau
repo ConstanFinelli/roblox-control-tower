@@ -1,0 +1,219 @@
+--!strict
+-- .agents/skills/map-assembly/scripts/runtime-audit.luau
+-- Auditoría espacial efímera en Studio Playtest vía MCP Roblox_Studio (Harness v1.4)
+-- No va en src/: el agente lee este archivo y lo ejecuta directamente en modo Playtest.
+
+local CollectionService = game:GetService("CollectionService")
+local Workspace = game:GetService("Workspace")
+
+type AuditIssue = {
+	severity: "ERROR" | "WARN",
+	code: string,
+	path: string,
+	message: string,
+}
+
+local CONFIG = {
+	MODE = "Final" :: "Final" | "Greybox",
+	PRIMARY_ACTION_HARD_MAX = 110,
+	HUB_SHOP_HARD_MAX = 180,
+	MIN_HEADROOM_STUDS = 14,
+	MAX_FLOAT_GAP_STUDS = 0.15,
+	RAYCAST_DOWN_DISTANCE = 64,
+}
+
+local function findMapRoot(): Instance
+	local tagged = CollectionService:GetTagged("MapRoot")
+	if #tagged > 0 then
+		return tagged[1]
+	end
+	return Workspace:FindFirstChild("Map") or Workspace
+end
+
+local function getWorldMinMaxY(part: BasePart): (number, number)
+	local cf = part.CFrame
+	local sz = part.Size
+	local hy = (math.abs(cf.RightVector.Y) * sz.X + math.abs(cf.UpVector.Y) * sz.Y + math.abs(cf.LookVector.Y) * sz.Z) * 0.5
+	return cf.Position.Y - hy, cf.Position.Y + hy
+end
+
+local function hasTagInAncestors(inst: Instance, tagA: string, tagB: string?): boolean
+	local curr: Instance? = inst
+	while curr ~= nil and curr ~= Workspace do
+		if CollectionService:HasTag(curr, tagA) or (tagB ~= nil and CollectionService:HasTag(curr, tagB)) then
+			return true
+		end
+		curr = curr.Parent
+	end
+	return false
+end
+
+local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox")
+	local issues: { AuditIssue } = {}
+	local parts: { BasePart } = {}
+
+	local function addIssue(severity: "ERROR" | "WARN", code: string, inst: Instance, message: string)
+		table.insert(issues, {
+			severity = severity,
+			code = code,
+			path = inst:GetFullName(),
+			message = message,
+		})
+	end
+
+	local spawns: { BasePart } = {}
+	local primaryActions: { BasePart } = {}
+	local hubShops: { BasePart } = {}
+	local headroomTargets: { BasePart } = {}
+
+	for _, desc in ipairs(mapRoot:GetDescendants()) do
+		if desc:IsA("BasePart") then
+			table.insert(parts, desc)
+
+			local micro = hasTagInAncestors(desc, "MicroProp", "Foliage")
+			local greybox = hasTagInAncestors(desc, "Greybox", nil)
+
+			-- 1. Anchored obligatorio
+			if not desc.Anchored and not CollectionService:HasTag(desc, "AllowedUnanchored") then
+				addIssue("ERROR", "UNANCHORED_PART", desc, "Anchored = false sin tag AllowedUnanchored.")
+			end
+
+			-- 2. Greybox residual en modo Final
+			if auditMode == "Final" and greybox then
+				addIssue("ERROR", "RESIDUAL_GREYBOX", desc, "Primitiva de greybox residual en modo Final.")
+			end
+
+			-- 3. CollisionFidelity y micro-props
+			if desc:IsA("MeshPart") and desc.CollisionFidelity == Enum.CollisionFidelity.PreciseConvexDecomposition then
+				if micro or not CollectionService:HasTag(desc, "AllowedPreciseCollision") then
+					addIssue("ERROR", "PRECISE_COLLISION", desc, "MeshPart con CollisionFidelity = PreciseConvexDecomposition.")
+				end
+			end
+			if micro then
+				if desc.CanCollide then
+					addIssue("ERROR", "MICRO_COLLIDABLE", desc, "Micro-prop/follaje con CanCollide = true.")
+				end
+				if desc.CastShadow then
+					addIssue("WARN", "MICRO_CAST_SHADOW", desc, "Micro-prop/follaje con CastShadow = true.")
+				end
+			end
+
+			-- 4. Detección de objetos flotando con Raycast real (incluye Terrain y rampas)
+			local skipFloat = CollectionService:HasTag(desc, "IntentionalFloating")
+				or CollectionService:HasTag(desc, "WalkableFloor")
+				or CollectionService:HasTag(desc, "Ground")
+				or CollectionService:HasTag(desc, "Ceiling")
+				or CollectionService:HasTag(desc, "Wall")
+				or desc:IsA("SpawnLocation")
+
+			if not skipFloat then
+				local minY = select(1, getWorldMinMaxY(desc))
+				local params = RaycastParams.new()
+				params.FilterType = Enum.RaycastFilterType.Exclude
+				params.FilterDescendantsInstances = { desc }
+				params.IgnoreWater = true
+
+				local origin = Vector3.new(desc.Position.X, minY + 0.2, desc.Position.Z)
+				local hit = Workspace:Raycast(origin, Vector3.new(0, -CONFIG.RAYCAST_DOWN_DISTANCE, 0), params)
+				if hit == nil then
+					addIssue("ERROR", "FLOATING_NO_SUPPORT", desc, "Sin soporte detectado por raycast en 64 studs hacia abajo.")
+				else
+					local gap = minY - hit.Position.Y
+					if gap > CONFIG.MAX_FLOAT_GAP_STUDS then
+						addIssue("ERROR", "FLOATING_GAP", desc, string.format("Flotando %.2f studs sobre '%s'.", gap, hit.Instance:GetFullName()))
+					end
+				end
+			end
+
+			if desc:IsA("SpawnLocation") or CollectionService:HasTag(desc, "MapSpawn") then
+				table.insert(spawns, desc)
+				table.insert(headroomTargets, desc)
+			end
+			if CollectionService:HasTag(desc, "PrimaryAction") then
+				table.insert(primaryActions, desc)
+			end
+			if CollectionService:HasTag(desc, "HubShop") then
+				table.insert(hubShops, desc)
+			end
+			if CollectionService:HasTag(desc, "Corridor") or CollectionService:HasTag(desc, "Doorway") then
+				table.insert(headroomTargets, desc)
+			end
+		end
+	end
+
+	-- 5. Distancias desde SpawnLocation
+	if #spawns == 0 then
+		addIssue("ERROR", "MISSING_SPAWN", mapRoot, "No se encontró SpawnLocation (ni tag MapSpawn).")
+	else
+		local spawnPos = spawns[1].Position
+		if #primaryActions > 0 then
+			local minDist = math.huge
+			local closest: BasePart = primaryActions[1]
+			for _, act in ipairs(primaryActions) do
+				local d = (act.Position - spawnPos).Magnitude
+				if d < minDist then
+					minDist = d
+					closest = act
+				end
+			end
+			if minDist > CONFIG.PRIMARY_ACTION_HARD_MAX then
+				addIssue("ERROR", "SPAWN_TO_ACTION_FAR", closest, string.format("Acción principal a %.1f studs (máx. %d).", minDist, CONFIG.PRIMARY_ACTION_HARD_MAX))
+			end
+		end
+
+		for _, shop in ipairs(hubShops) do
+			local d = (shop.Position - spawnPos).Magnitude
+			if d > CONFIG.HUB_SHOP_HARD_MAX then
+				addIssue("ERROR", "HUB_SHOP_TOO_FAR", shop, string.format("Tienda/Hub a %.1f studs (máx. %d).", d, CONFIG.HUB_SHOP_HARD_MAX))
+			end
+		end
+	end
+
+	-- 6. Altura libre (>= 14 studs) usando Raycast ascendente
+	for _, target in ipairs(headroomTargets) do
+		local _, maxY = getWorldMinMaxY(target)
+		local params = RaycastParams.new()
+		params.FilterType = Enum.RaycastFilterType.Exclude
+		params.FilterDescendantsInstances = { target }
+
+		local origin = Vector3.new(target.Position.X, maxY + 0.5, target.Position.Z)
+		local hit = Workspace:Raycast(origin, Vector3.new(0, CONFIG.MIN_HEADROOM_STUDS - 0.5, 0), params)
+		if hit ~= nil and hit.Instance:IsA("BasePart") and hit.Instance.CanCollide then
+			local clearance = hit.Position.Y - maxY
+			addIssue("ERROR", "LOW_HEADROOM", target, string.format("Techo '%s' a solo %.1f studs (mín. %d).", hit.Instance:GetFullName(), clearance, CONFIG.MIN_HEADROOM_STUDS))
+		end
+	end
+
+	local errorCount = 0
+	local warnCount = 0
+	for _, iss in ipairs(issues) do
+		if iss.severity == "ERROR" then
+			errorCount += 1
+		else
+			warnCount += 1
+		end
+	end
+
+	local lines = {
+		"# Map Runtime Audit Report (Harness v1.4)",
+		"",
+		string.format("- **Resultado (`checks.map_audit`):** `%s`", if errorCount == 0 then "pass" else "fail"),
+		string.format("- **Raíz auditada:** `%s` | **Modo:** `%s`", mapRoot:GetFullName(), auditMode),
+		string.format("- **BaseParts:** `%d` | **Errores:** `%d` | **Advertencias:** `%d`", #parts, errorCount, warnCount),
+		"",
+	}
+
+	if #issues == 0 then
+		table.insert(lines, "Sin hallazgos. Todas las métricas espaciales y de colisión pasaron correctamente.")
+	else
+		table.insert(lines, "| Severidad | Código | Instancia | Detalle |")
+		table.insert(lines, "| :--- | :--- | :--- | :--- |")
+		for _, iss in ipairs(issues) do
+			table.insert(lines, string.format("| `%s` | `%s` | `%s` | %s |", iss.severity, iss.code, iss.path, iss.message))
+		end
+	end
+
+	print(table.concat(lines, "\n"))
+end
+
+runRuntimeAudit(findMapRoot(), CONFIG.MODE)
