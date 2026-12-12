@@ -34,7 +34,8 @@
    - **Control de Sightlines y Oclusión:** Romper rectas largas cada **`150 – 250 studs`** mediante curvas, desniveles, arcos o edificios. Esto guía la atención visual y permite que `Workspace.StreamingEnabled` descargue geometría lejana en móviles.
    - **Regla de los 3 Planos:** Componer vistas clave con *Foreground* (marco cercano/vegetación), *Midground* (zona jugable despejada, al menos **60% de espacio libre** de obstáculos pequeños para buena fluidez de movimiento) y *Background* (siluetas lejanas de bajo costo con `CanCollide = false`).
    - **Zonificación de Ritmo:** Alternar zonas de **Acción/Riesgo** (lectura visual limpia, alto contraste en objetivos/peligros) con zonas de **Descanso/Social/Monetización** (buena iluminación cálida, showcases de mascotas/skins y acceso claro a tiendas a `< 8 segundos` del spawn).
-
+3. **Art Bible Obligatoria y Bloqueo de Estilo (StyleLock)**: Todo mapa declara un único estilo    (StylizedLowPoly | StudsClassic | SemiRealisticPBR). Prohibido mezclar texturas PBR fotorrealistas de polyhaven_asset sobre mapas estilizados o de materiales planos.
+   - **Regla Anti-Planicie y Ritmo Arquitectónico**: Todo nivel debe tener al menos 2–3 niveles de elevación y ninguna superficie/muro continuo mayor a 16–24 studs sin quiebre visual (pilastra, marco, viga, cambio de material o luminaria). El set dressing se agrupa en clusters impares (1 grande + 1 mediano + 2–3 chicos) en los bordes, nunca disperso al azar sobre zonas de flujo.
 ---
 
 ## 3. Presupuestos de Geometría y Propiedades Críticas en Roblox

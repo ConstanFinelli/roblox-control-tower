@@ -1,0 +1,3 @@
+Ejecuta el skill `.agents/skills/map-assembly/SKILL.md` asumiendo el rol de `.agents/agents/map-designer.md`.
+
+Reemplaza el greybox de `MapBlueprint.luau` con los assets finales de `Catalog.luau`, aplica el pase de *set dressing* en clusters, configura `Lighting`/`Atmosphere` según la Art Bible, ejecuta la validación espacial determinística (`docs/qa/map-audit.md`) y actualiza `.agents/state.json`.
