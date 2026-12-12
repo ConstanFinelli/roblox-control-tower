@@ -12,7 +12,10 @@ description: Fase 3A del harness v1.4. Produce kits 3D, props orgánicos limpios
 2. **Producción por `Method` (en metros, Z-up, `1 stud = 0.28 m`):**
    - **`BmeshModular`:** modela piezas en múltiplos `1.12 / 2.24 / 4.48 m` con pivote en esquina/base y `EMPTY` canónicos.
    - **`GeometryNodes`:** genera tramos curvos, puentes, vallas y vegetación repetitiva (`ng.interface.new_socket`).
-   - **`ExternalOrganic`:** importa mallas base externas (ForgeGUI / generadores 3D) con `import_export_asset(action="IMPORT")`, normaliza escala en metros, aplica `snap_to_ground`, `DECIMATE` al presupuesto móvil y unifica materiales según `StyleLock` de la Art Bible.
+   - **`ExternalOrganic` (ForgeGUI MCP → Blender):**
+         1. Lee `.agents/rules/forgegui-assets.md`. Ejecuta `library_search` primero (0 créditos) y pide confirmación antes de generar mallas 3D con créditos (`generation:write`).
+         2. Guarda el `.glb` crudo en `assets/raw/forgegui/<AssetKey>.glb` (nunca en `assets/exports/` directo).
+         3. Importa en Blender con `import_export_asset(action="IMPORT")`, normaliza escala en metros (`1 stud = 0.28 m`), aplica `snap_to_ground=true`, `apply_transforms=true`, `DECIMATE` al presupuesto móvil, unifica materiales al `StyleLock` de la Art Bible y pasa `BVHTree` + `QUAD_VIEW` antes de exportar el `.glb` final a `assets/exports/`.
    - Respeta `PaletteRole` / `ClubPaletteRole` (piezas teñibles separadas en blanco puro `(1,1,1)`).
 
 3. **Auditoría Individual (`BVHTree` + `QUAD_VIEW`):**

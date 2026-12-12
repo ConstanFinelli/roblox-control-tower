@@ -35,7 +35,10 @@ Luego llama siempre primero a **`get_scene_graph`** para verificar conexión act
 1. **Selección de método según `asset-manifest.md`:**
    - `BmeshModular`: arquitectura en grilla `1.12 / 2.24 / 4.48 m` con pivote en base/esquina.
    - `GeometryNodes`: vallas, puentes, tramos curvos y grupos repetitivos con Poisson Disk.
-   - `ExternalOrganic`: importa mallas base orgánicas (árboles, rocas complejas, estatuas, mascotas de ForgeGUI o generadores 3D), aplica escala en metros, `snap_to_ground`, `DECIMATE`, limpieza de materiales según `StyleLock` y auditoría `BVHTree`.
+   - **`ExternalOrganic` (ForgeGUI MCP → Blender):**
+      1. Lee `.agents/rules/forgegui-assets.md`. Ejecuta `library_search` primero (0 créditos) y pide confirmación antes de generar mallas 3D con créditos (`generation:write`).
+      2. Guarda el `.glb` crudo en `assets/raw/forgegui/<AssetKey>.glb` (nunca en `assets/exports/` directo).
+      3. Importa en Blender con `import_export_asset(action="IMPORT")`, normaliza escala en metros (`1 stud = 0.28 m`), aplica `snap_to_ground=true`, `apply_transforms=true`, `DECIMATE` al presupuesto móvil, unifica materiales al `StyleLock` de la Art Bible y pasa `BVHTree` + `QUAD_VIEW` antes de exportar el `.glb` final a `assets/exports/`.
 2. **Previsualización de conjunto obligatoria (`MAP_PREVIEW`):** antes de dar por cerrado un kit de entorno, arma una colección temporal `MAP_PREVIEW` instanciando las piezas según `docs/specs/map-layout.md` y valida proporción, silueta y legibilidad desde altura de avatar (`Z = 1.54 m`).
 3. **Soporte a otros agentes:** crea `EMPTY` canónicos (`GripAttachment`, `MuzzlePoint`, `HitboxCenter`, `PromptOrigin`, `SeatOrigin`, `WheelFL/FR/RL/RR`) para `gameplay-dev`, respeta piezas separadas en blanco `(1,1,1)` para `PaletteRole`/`ClubPaletteRole` y genera íconos PNG `512×512` transparentes para `ui-dev` / `mobile-ui-dev`.
 

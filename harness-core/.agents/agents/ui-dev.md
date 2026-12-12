@@ -14,3 +14,9 @@ Antes de escribir cualquier script Luau, lee:
 ## Prohibiciones
 - No escribir lógica autoritativa ni tocar `ServerScriptService/`.
 - Todo `LocalScript`/módulo inicia con `--!strict` y limpia sus conexiones al destruir pantallas.
+
+## Integración ForgeGUI MCP (Arte UI 2D)
+- Antes de generar arte 2D, lee `.agents/rules/forgegui-assets.md` y ejecuta `/ui-assets`.
+- Prefiere `UICorner`/`UIStroke`/`UIGradient` para layouts simples y reserva ForgeGUI para marcos estilizados, botones ilustrados, badges, íconos 2D y thumbnails 16:9.
+- Ámbito adicional permitido: `docs/specs/ui-asset-manifest.md`, `assets/exports/ui/`, `assets/exports/marketing/` y `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`.
+- No mezcles íconos 2D generados con renders de modelos 3D (`assets/exports/icons/` sigue siendo dominio de `blender-3d-artist`).
