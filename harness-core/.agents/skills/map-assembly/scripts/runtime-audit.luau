@@ -1,9 +1,10 @@
 --!strict
 -- .agents/skills/map-assembly/scripts/runtime-audit.luau
 -- Auditoría espacial efímera en Studio Playtest vía MCP Roblox_Studio (Harness v1.4)
--- No va en src/: el agente lee este archivo y lo ejecuta directamente en modo Playtest.
+-- No va en src/: el agente lee este archivo y lo ejecuta directamente en Playtest.
 
 local CollectionService = game:GetService("CollectionService")
+local Lighting = game:GetService("Lighting")
 local Workspace = game:GetService("Workspace")
 
 type AuditIssue = {
@@ -15,11 +16,26 @@ type AuditIssue = {
 
 local CONFIG = {
 	MODE = "Final" :: "Final" | "Greybox",
+	LEGACY_MODE = "auto" :: "auto" | "on" | "off", -- "auto" activa modo legacy si el mapa tiene 0 tags del harness
 	PRIMARY_ACTION_HARD_MAX = 110,
 	HUB_SHOP_HARD_MAX = 180,
 	MIN_HEADROOM_STUDS = 14,
 	MAX_FLOAT_GAP_STUDS = 0.15,
+	MIN_VERTICALITY_DELTA = 1.5,
 	RAYCAST_DOWN_DISTANCE = 64,
+}
+
+local HARNESS_TAGS: { [string]: boolean } = {
+	MapRoot = true,
+	WalkableFloor = true,
+	Ground = true,
+	Wall = true,
+	Ceiling = true,
+	PrimaryAction = true,
+	HubShop = true,
+	MicroProp = true,
+	Foliage = true,
+	IntentionalFloating = true,
 }
 
 local function findMapRoot(): Instance
@@ -30,11 +46,13 @@ local function findMapRoot(): Instance
 	return Workspace:FindFirstChild("Map") or Workspace
 end
 
-local function getWorldMinMaxY(part: BasePart): (number, number)
+local function getWorldAABBSizeAndY(part: BasePart): (number, number, number, number, number)
 	local cf = part.CFrame
 	local sz = part.Size
+	local hx = (math.abs(cf.RightVector.X) * sz.X + math.abs(cf.UpVector.X) * sz.Y + math.abs(cf.LookVector.X) * sz.Z) * 0.5
 	local hy = (math.abs(cf.RightVector.Y) * sz.X + math.abs(cf.UpVector.Y) * sz.Y + math.abs(cf.LookVector.Y) * sz.Z) * 0.5
-	return cf.Position.Y - hy, cf.Position.Y + hy
+	local hz = (math.abs(cf.RightVector.Z) * sz.X + math.abs(cf.UpVector.Z) * sz.Y + math.abs(cf.LookVector.Z) * sz.Z) * 0.5
+	return hx * 2, hy * 2, hz * 2, cf.Position.Y - hy, cf.Position.Y + hy
 end
 
 local function hasTagInAncestors(inst: Instance, tagA: string, tagB: string?): boolean
@@ -61,83 +79,136 @@ local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox"
 		})
 	end
 
+	-- Paso 1: Recolección y autodetección de modo legacy
+	local harnessTagCount = 0
+	local lowestFloorY = math.huge
+	local floorTops: { number } = {}
+	local meshPartCount = 0
+
+	for _, desc in ipairs(mapRoot:GetDescendants()) do
+		for _, tagName in ipairs(CollectionService:GetTags(desc)) do
+			if HARNESS_TAGS[tagName] then
+				harnessTagCount += 1
+			end
+		end
+
+		if desc:IsA("BasePart") then
+			table.insert(parts, desc)
+			if desc:IsA("MeshPart") then
+				meshPartCount += 1
+			end
+
+			local sx, sy, sz, _, maxY = getWorldAABBSizeAndY(desc)
+			local looksLikeFloor = CollectionService:HasTag(desc, "WalkableFloor")
+				or CollectionService:HasTag(desc, "Ground")
+				or (desc.CanCollide and sx >= 12 and sz >= 12 and sy <= 8)
+
+			if looksLikeFloor then
+				table.insert(floorTops, maxY)
+				if maxY < lowestFloorY then
+					lowestFloorY = maxY
+				end
+			end
+		end
+	end
+
+	local isLegacy = if CONFIG.LEGACY_MODE == "on"
+		then true
+		elseif CONFIG.LEGACY_MODE == "off" then false
+		else (harnessTagCount == 0)
+
+	-- Diagnóstico de Lighting / Atmosphere
+	local hasAtmosphere = Lighting:FindFirstChildOfClass("Atmosphere") ~= nil
+	local hasPostProcessing = (Lighting:FindFirstChildOfClass("ColorCorrectionEffect") ~= nil)
+		or (Lighting:FindFirstChildOfClass("BloomEffect") ~= nil)
+		or (Lighting:FindFirstChildOfClass("SunRaysEffect") ~= nil)
+
+	if not hasAtmosphere then
+		addIssue("WARN", "MISSING_ATMOSPHERE", Lighting, "Lighting no tiene Atmosphere.")
+	end
+	if not hasPostProcessing then
+		addIssue("WARN", "NO_POST_PROCESSING", Lighting, "Lighting no tiene ColorCorrectionEffect/BloomEffect.")
+	end
+
+	-- Paso 2: Auditoría espacial
 	local spawns: { BasePart } = {}
 	local primaryActions: { BasePart } = {}
 	local hubShops: { BasePart } = {}
 	local headroomTargets: { BasePart } = {}
+	local floatSeverity: "ERROR" | "WARN" = if isLegacy then "WARN" else "ERROR"
 
-	for _, desc in ipairs(mapRoot:GetDescendants()) do
-		if desc:IsA("BasePart") then
-			table.insert(parts, desc)
+	for _, desc in ipairs(parts) do
+		local micro = hasTagInAncestors(desc, "MicroProp", "Foliage")
+		local greybox = hasTagInAncestors(desc, "Greybox", nil)
+		local sx, sy, sz, minY = getWorldAABBSizeAndY(desc)
 
-			local micro = hasTagInAncestors(desc, "MicroProp", "Foliage")
-			local greybox = hasTagInAncestors(desc, "Greybox", nil)
+		-- 1. Anchored
+		if not desc.Anchored and not CollectionService:HasTag(desc, "AllowedUnanchored") then
+			addIssue("ERROR", "UNANCHORED_PART", desc, "Anchored = false sin tag AllowedUnanchored.")
+		end
 
-			-- 1. Anchored obligatorio
-			if not desc.Anchored and not CollectionService:HasTag(desc, "AllowedUnanchored") then
-				addIssue("ERROR", "UNANCHORED_PART", desc, "Anchored = false sin tag AllowedUnanchored.")
+		-- 2. Greybox residual
+		if auditMode == "Final" and greybox then
+			addIssue("ERROR", "RESIDUAL_GREYBOX", desc, "Primitiva de greybox residual en modo Final.")
+		end
+
+		-- 3. CollisionFidelity y micro-props
+		if desc:IsA("MeshPart") and desc.CollisionFidelity == Enum.CollisionFidelity.PreciseConvexDecomposition then
+			if micro or not CollectionService:HasTag(desc, "AllowedPreciseCollision") then
+				addIssue("ERROR", "PRECISE_COLLISION", desc, "MeshPart con CollisionFidelity = PreciseConvexDecomposition.")
 			end
-
-			-- 2. Greybox residual en modo Final
-			if auditMode == "Final" and greybox then
-				addIssue("ERROR", "RESIDUAL_GREYBOX", desc, "Primitiva de greybox residual en modo Final.")
+		end
+		if micro then
+			if desc.CanCollide then
+				addIssue("ERROR", "MICRO_COLLIDABLE", desc, "Micro-prop/follaje con CanCollide = true.")
 			end
+			if desc.CastShadow then
+				addIssue("WARN", "MICRO_CAST_SHADOW", desc, "Micro-prop/follaje con CastShadow = true.")
+			end
+		end
 
-			-- 3. CollisionFidelity y micro-props
-			if desc:IsA("MeshPart") and desc.CollisionFidelity == Enum.CollisionFidelity.PreciseConvexDecomposition then
-				if micro or not CollectionService:HasTag(desc, "AllowedPreciseCollision") then
-					addIssue("ERROR", "PRECISE_COLLISION", desc, "MeshPart con CollisionFidelity = PreciseConvexDecomposition.")
+		-- 4. Floating check con Raycast real (heurística suave en modo legacy)
+		local isWallLike = isLegacy and (sy >= 6 and math.min(sx, sz) <= sy * 0.5)
+		local isHighStructure = isLegacy and (lowestFloorY < math.huge and (minY - lowestFloorY) >= 8)
+		local skipFloat = CollectionService:HasTag(desc, "IntentionalFloating")
+			or CollectionService:HasTag(desc, "WalkableFloor")
+			or CollectionService:HasTag(desc, "Ground")
+			or CollectionService:HasTag(desc, "Ceiling")
+			or CollectionService:HasTag(desc, "Wall")
+			or desc:IsA("SpawnLocation")
+			or isWallLike
+			or isHighStructure
+
+		if not skipFloat then
+			local params = RaycastParams.new()
+			params.FilterType = Enum.RaycastFilterType.Exclude
+			params.FilterDescendantsInstances = { desc }
+			params.IgnoreWater = true
+
+			local origin = Vector3.new(desc.Position.X, minY + 0.2, desc.Position.Z)
+			local hit = Workspace:Raycast(origin, Vector3.new(0, -CONFIG.RAYCAST_DOWN_DISTANCE, 0), params)
+			if hit == nil then
+				addIssue(floatSeverity, if isLegacy then "FLOATING_LEGACY_SUSPECT" else "FLOATING_NO_SUPPORT", desc, "Sin soporte detectado por raycast en 64 studs hacia abajo.")
+			else
+				local gap = minY - hit.Position.Y
+				if gap > CONFIG.MAX_FLOAT_GAP_STUDS then
+					addIssue(floatSeverity, if isLegacy then "FLOATING_LEGACY_SUSPECT" else "FLOATING_GAP", desc, string.format("Flotando %.2f studs sobre '%s'.", gap, hit.Instance:GetFullName()))
 				end
 			end
-			if micro then
-				if desc.CanCollide then
-					addIssue("ERROR", "MICRO_COLLIDABLE", desc, "Micro-prop/follaje con CanCollide = true.")
-				end
-				if desc.CastShadow then
-					addIssue("WARN", "MICRO_CAST_SHADOW", desc, "Micro-prop/follaje con CastShadow = true.")
-				end
-			end
+		end
 
-			-- 4. Detección de objetos flotando con Raycast real (incluye Terrain y rampas)
-			local skipFloat = CollectionService:HasTag(desc, "IntentionalFloating")
-				or CollectionService:HasTag(desc, "WalkableFloor")
-				or CollectionService:HasTag(desc, "Ground")
-				or CollectionService:HasTag(desc, "Ceiling")
-				or CollectionService:HasTag(desc, "Wall")
-				or desc:IsA("SpawnLocation")
-
-			if not skipFloat then
-				local minY = select(1, getWorldMinMaxY(desc))
-				local params = RaycastParams.new()
-				params.FilterType = Enum.RaycastFilterType.Exclude
-				params.FilterDescendantsInstances = { desc }
-				params.IgnoreWater = true
-
-				local origin = Vector3.new(desc.Position.X, minY + 0.2, desc.Position.Z)
-				local hit = Workspace:Raycast(origin, Vector3.new(0, -CONFIG.RAYCAST_DOWN_DISTANCE, 0), params)
-				if hit == nil then
-					addIssue("ERROR", "FLOATING_NO_SUPPORT", desc, "Sin soporte detectado por raycast en 64 studs hacia abajo.")
-				else
-					local gap = minY - hit.Position.Y
-					if gap > CONFIG.MAX_FLOAT_GAP_STUDS then
-						addIssue("ERROR", "FLOATING_GAP", desc, string.format("Flotando %.2f studs sobre '%s'.", gap, hit.Instance:GetFullName()))
-					end
-				end
-			end
-
-			if desc:IsA("SpawnLocation") or CollectionService:HasTag(desc, "MapSpawn") then
-				table.insert(spawns, desc)
-				table.insert(headroomTargets, desc)
-			end
-			if CollectionService:HasTag(desc, "PrimaryAction") then
-				table.insert(primaryActions, desc)
-			end
-			if CollectionService:HasTag(desc, "HubShop") then
-				table.insert(hubShops, desc)
-			end
-			if CollectionService:HasTag(desc, "Corridor") or CollectionService:HasTag(desc, "Doorway") then
-				table.insert(headroomTargets, desc)
-			end
+		if desc:IsA("SpawnLocation") or CollectionService:HasTag(desc, "MapSpawn") then
+			table.insert(spawns, desc)
+			table.insert(headroomTargets, desc)
+		end
+		if CollectionService:HasTag(desc, "PrimaryAction") then
+			table.insert(primaryActions, desc)
+		end
+		if CollectionService:HasTag(desc, "HubShop") then
+			table.insert(hubShops, desc)
+		end
+		if CollectionService:HasTag(desc, "Corridor") or CollectionService:HasTag(desc, "Doorway") then
+			table.insert(headroomTargets, desc)
 		end
 	end
 
@@ -146,7 +217,9 @@ local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox"
 		addIssue("ERROR", "MISSING_SPAWN", mapRoot, "No se encontró SpawnLocation (ni tag MapSpawn).")
 	else
 		local spawnPos = spawns[1].Position
-		if #primaryActions > 0 then
+		if #primaryActions == 0 then
+			addIssue("WARN", "NO_PRIMARY_ACTION_TAG", mapRoot, "Sin instancias con tag PrimaryAction para auditar distancia desde spawn.")
+		else
 			local minDist = math.huge
 			local closest: BasePart = primaryActions[1]
 			for _, act in ipairs(primaryActions) do
@@ -169,9 +242,9 @@ local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox"
 		end
 	end
 
-	-- 6. Altura libre (>= 14 studs) usando Raycast ascendente
+	-- 6. Altura libre (>= 14 studs)
 	for _, target in ipairs(headroomTargets) do
-		local _, maxY = getWorldMinMaxY(target)
+		local _, _, _, _, maxY = getWorldAABBSizeAndY(target)
 		local params = RaycastParams.new()
 		params.FilterType = Enum.RaycastFilterType.Exclude
 		params.FilterDescendantsInstances = { target }
@@ -181,6 +254,18 @@ local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox"
 		if hit ~= nil and hit.Instance:IsA("BasePart") and hit.Instance.CanCollide then
 			local clearance = hit.Position.Y - maxY
 			addIssue("ERROR", "LOW_HEADROOM", target, string.format("Techo '%s' a solo %.1f studs (mín. %d).", hit.Instance:GetFullName(), clearance, CONFIG.MIN_HEADROOM_STUDS))
+		end
+	end
+
+	-- 7. Verticalidad (Anti-Planicie)
+	if #floorTops >= 2 then
+		local minF, maxF = math.huge, -math.huge
+		for _, y in ipairs(floorTops) do
+			if y < minF then minF = y end
+			if y > maxF then maxF = y end
+		end
+		if (maxF - minF) < CONFIG.MIN_VERTICALITY_DELTA then
+			addIssue("WARN", "FLAT_MAP_WARNING", mapRoot, string.format("Variación vertical baja (ΔY = %.2f studs). Considerar zócalos, terrazas o desniveles.", maxF - minF))
 		end
 	end
 
@@ -198,8 +283,9 @@ local function runRuntimeAudit(mapRoot: Instance, auditMode: "Final" | "Greybox"
 		"# Map Runtime Audit Report (Harness v1.4)",
 		"",
 		string.format("- **Resultado (`checks.map_audit`):** `%s`", if errorCount == 0 then "pass" else "fail"),
-		string.format("- **Raíz auditada:** `%s` | **Modo:** `%s`", mapRoot:GetFullName(), auditMode),
-		string.format("- **BaseParts:** `%d` | **Errores:** `%d` | **Advertencias:** `%d`", #parts, errorCount, warnCount),
+		string.format("- **Raíz auditada:** `%s` | **Modo:** `%s` | **Modo Legacy:** `%s`", mapRoot:GetFullName(), auditMode, tostring(isLegacy)),
+		string.format("- **BaseParts:** `%d` (`MeshParts`: `%d`) | **Lighting:** `Atmosphere=%s`, `PostProcessing=%s`", #parts, meshPartCount, tostring(hasAtmosphere), tostring(hasPostProcessing)),
+		string.format("- **Errores:** `%d` | **Advertencias:** `%d`", errorCount, warnCount),
 		"",
 	}
 

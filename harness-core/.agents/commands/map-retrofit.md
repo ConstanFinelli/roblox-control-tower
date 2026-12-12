@@ -1,0 +1,3 @@
+Ejecuta el skill `.agents/skills/map-retrofit/SKILL.md` asumiendo el rol de `.agents/agents/map-designer.md`.
+
+Audita el mapa existente del proyecto en modo legacy sin romper mecánicas ni colliders, genera `docs/qa/map-upgrade-plan.md` con Art Bible retroactiva y plan 80/20, aplica mejoras de `Lighting`/`Atmosphere`, set dressing no destructivo y etiquetado gradual, re-audita (`docs/qa/map-audit.md`) y actualiza `.agents/state.json`.

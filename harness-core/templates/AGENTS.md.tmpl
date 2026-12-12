@@ -15,7 +15,7 @@
 3. **Contratos primero (`/freeze`) y Blockout antes del Arte (`/map-design`):** `Types.luau`, `Remotes.luau`, `DataSchema.luau` y `Bootstrap.*.luau` quedan bloqueados tras Gate 2; ningún mapa pasa a modelado final en Blender sin blockout y métricas en studs validadas (`1 stud = 0.28 m`) y ningún mapa se da por terminado sin pasar /map-assembly con validación espacial determinística (checks.map_audit == "pass").
 4. **El Servidor es la única autoridad:** Todo `OnServerEvent` / `OnServerInvoke` valida `Remotes.checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de partida.
 5. **Rendimiento Espacial y 3D:** Cumplir presupuestos de triángulos, `CollisionFidelity = Box/Hull` (nunca `Precise` en decoración) y transforms `(1,1,1)` al exportar desde Blender MCP (`.agents/rules/level-design-and-3d.md`).
-6. **Telemetría v1.3:** Al finalizar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/mobile-audit`, `/build`, `/playtest`, `/commit`, `/report`, `/map-assembly`, `/ui-assets`), actualizar `.agents/state.json`.
+6. **Telemetría v1.3:** Al finalizar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/mobile-audit`, `/build`, `/playtest`, `/commit`, `/report`, `/map-assembly`, `/ui-assets`, `/map-retrofit`), actualizar `.agents/state.json`.
 
 ---
 
