@@ -1,6 +1,6 @@
 ---
 name: ui-assets
-description: Fase 3A-UI del harness v1.4. Genera y gestiona sets de arte UI 2D (marcos, botones, badges, thumbnails 16:9) mediante ForgeGUI MCP, registrando estados generated/imported/verified en UIAssetCatalog.luau y actualizando .agents/state.json.
+description: Fase 3A-UI del harness v2. Genera y gestiona sets de arte UI 2D (marcos, botones, badges, thumbnails 16:9) mediante ForgeGUI MCP, registrando estados generated/imported/verified en UIAssetCatalog.luau y actualizando .agents/state.json.
 ---
 
 # Skill: `/ui-assets` (Pipeline de Arte UI 2D con ForgeGUI MCP)
@@ -26,10 +26,9 @@ description: Fase 3A-UI del harness v1.4. Genera y gestiona sets de arte UI 2D (
    - **Prohibido** dejar URLs externas de ForgeGUI en `ImageLabel.Image` o `ImageButton.Image`.
    - Si se importa una pantalla troceada vía plugin de ForgeGUI en Studio, auditar inmediatamente **`ZIndex` y `ZIndexBehavior = Enum.ZIndexBehavior.Sibling`** (evitar botones de cierre ocultos detrás de frames padre), reemplazar textos horneados por `TextLabel` localizables y aplicar `ScaleType = Slice` (`SliceCenter`) en paneles/botones escalables.
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
-Preserva campos existentes y actualiza:
-- `harness_version`: `"1.4"`
-- `checks.ui_assets`: `"pass"` | `"pending_import"` | `"fail"`
-- `artifacts.ui_asset_manifest`: `"docs/specs/ui-asset-manifest.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/ui-assets"`
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|pending_import|fail>` según el estado de importación en Roblox:
+
+```bash
+lune run .agents/scripts/state.luau batch --skill=/ui-assets checks.ui_assets=<pass|pending_import|fail> artifacts.ui_asset_manifest=docs/specs/ui-asset-manifest.md
+```

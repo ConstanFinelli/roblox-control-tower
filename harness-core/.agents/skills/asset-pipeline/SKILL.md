@@ -35,11 +35,9 @@ description: Fase 3A del harness v1.4. Produce kits 3D, props orgánicos limpios
    - Íconos UI (`UIIcon512 = true`): `film_transparent = True`, `setup_lighting_hdri(preset="THREE_POINT")` y `capture_viewport(mode="EEVEE", angle="PERSPECTIVE", resolution=512, output_path=".../assets/exports/icons/<AssetKey>.png")`.
    - Actualiza `src/ReplicatedStorage/Assets/Catalog.luau` (`--!strict`, `table.freeze`) y `docs/architecture/asset-pipeline.md` (con atribución *"Powered by Poly Haven"* solo si se usó).
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
-Preserva campos existentes y actualiza:
-- `harness_version`: `"1.4"`
-- `checks.asset_budget`: `"pass"` | `"fail"`
-- `checks.map_preview_blender`: `"pass"` | `"fail"`
-- `artifacts.asset_pipeline`: `"docs/architecture/asset-pipeline.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/asset-pipeline"`
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|fail>` según el resultado:
+
+```bash
+lune run .agents/scripts/state.luau batch --skill=/asset-pipeline checks.asset_budget=<pass|fail> checks.map_preview_blender=<pass|fail> artifacts.asset_pipeline=docs/architecture/asset-pipeline.md
+```

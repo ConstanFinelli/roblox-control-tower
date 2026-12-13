@@ -1,19 +1,28 @@
 ---
 name: mobile-audit
-description: Fase 3B secuencial del harness v1.2. Audita ergonomía táctil, safe areas y rendimiento UI móvil y actualiza .agents/state.json.
+description: Fase 3B del harness v2.0. Ejecuta auditoría determinística de ergonomía táctil, safe areas, texto, presupuesto de ViewportFrames y assets de ForgeGUI vía ui-mobile-audit.luau en Studio, generando docs/qa/mobile-ui-audit.md y actualizando .agents/state.json.
 ---
 
-# Skill: `/mobile-audit` (Fase 3B — Auditoría Móvil)
+# Skill: `/mobile-audit` (Fase 3B — Auditoría Determinística de UI Móvil)
 
-1. Ejecuta secuencialmente tras completar `ui-dev`, `gameplay-dev` y `economy-dev` en Fase 3A.
-2. `mobile-ui-dev` verifica safe areas, tamaños táctiles mínimos (44x44 px), escalado responsivo y asignaciones en render.
-3. Documenta resultados en `docs/qa/mobile-ui-audit.md` con estado `PASS` o `FAIL`.
+**Agente ejecutor:** `ui-dev` (auditoría de cierre) o `qa` (en modo solo lectura).
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.2)
-Al finalizar, actualiza `.agents/state.json` estableciendo:
-- `phase`: `"3b-mobile-audit"`
-- `phase_label`: `"Auditoría Móvil"`
-- `checks.mobile_audit`: `"pass"` o `"fail"`
-- `artifacts.mobile_audit`: `"docs/qa/mobile-ui-audit.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/mobile-audit"`
+1. **Verificación Estática Rápida (`UIAssetCatalog.luau`):**
+   - Si existe `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`, verifica que no queden URLs externas ni assets críticos con `Status == "generated"` sin importar antes del release.
+2. **Auditoría en Vivo en Roblox Studio (`ui-mobile-audit.luau`):**
+   - Inicia sesión Playtest en Studio (`start_stop_play` vía MCP `Roblox_Studio`, sin usar `multi_edit`).
+   - Lee `.agents/skills/mobile-audit/scripts/ui-mobile-audit.luau` y ejecútalo en el cliente vía `execute_luau` (idealmente con emulación móvil `667×375` o viewport compacto).
+   - Opcional: toma 1 captura con `screen_capture` para confirmar visualmente safe areas y jerarquía `ZIndex`.
+3. **Criterios de Gate (`checks.mobile_audit`):**
+   - El gate **DEBE fallar** (`fail`) si el script reporta `ERROR > 0`:
+     - Botones interactivos `< 44×44 px` (`TOUCH_TARGET_TOO_SMALL`).
+     - Elementos recortados fuera del `ViewportSize` (`UI_CLIPPED_OUTSIDE_VIEWPORT`).
+     - Textos truncados (`TEXT_TRUNCATED`).
+     - URLs externas de ForgeGUI sin importar (`EXTERNAL_IMAGE_URL`).
+     - `> 8` `ViewportFrame`s simultáneos (`EXCESSIVE_VIEWPORT_FRAMES`).
+4. **Reporte y Telemetría Atómica:**
+   - Guarda la salida completa en `docs/qa/mobile-ui-audit.md`.
+   - Actualiza `.agents/state.json` con la CLI atómica (nunca editando JSON a mano):
+     ```bash
+     lune run .agents/scripts/state.luau batch --skill=/mobile-audit phase=3b-mobile-audit "phase_label=Auditoría Móvil" checks.mobile_audit=<pass|fail> artifacts.mobile_audit=docs/qa/mobile-ui-audit.md
+     ```

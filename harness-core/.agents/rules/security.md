@@ -1,18 +1,24 @@
-# Reglas de Seguridad y Autoridad del Servidor (Harness v1.2 — Capa 3)
+# Reglas de Seguridad, Autoridad y Monetización (Harness v2.0 — Capa 3)
 
-**Fuente de Verdad:** `~/.gemini/config/skills/roblox-dev-skill/references/security-hardening.md`, `networking.md` y `agent-safety.md`.
+**Referencias opcionales (`.agents/config.yaml`):** `security-hardening.md`, `networking.md`, `monetization.md`, `agent-safety.md`.
 
-## 1. El Servidor es la Única Autoridad
-El cliente (`StarterPlayerScripts`, `StarterGui`) solo renderiza estado, reproduce VFX/SFX y envía intenciones. Toda mutación de monedas, inventario, progreso, daño o compras ocurre en `ServerScriptService`.
+## 1. Autoridad Única del Servidor
+El cliente (`StarterPlayerScripts`, `StarterGui`) solo captura input, renderiza estado, ejecuta predicción visual/VFX/SFX y envía intenciones. Toda mutación de monedas, inventario, progreso, daño, premios o compras ocurre exclusivamente en `ServerScriptService/`.
 
-## 2. Validación Obligatoria en Cada Remote
-Todo `OnServerEvent` y `OnServerInvoke` en `Gameplay/` y `Economy/` DEBE ejecutar en orden estricto:
+## 2. Validación Obligatoria en TODOS los Remotes
+Todo `OnServerEvent` y `OnServerInvoke` en **cualquier carpeta de `ServerScriptService/`** (`Gameplay/`, `Economy/`, `World/`, etc.) DEBE ejecutar en orden:
 1. `Remotes.checkRateLimit(player, remoteName)`
-2. Validación de tipos con `typeof(arg)` declarando parámetros entrantes como `unknown`.
-3. Sanitización numérica contra `NaN` (`x ~= x`), infinitos (`math.abs(x) == math.huge`) y rangos válidos.
-4. Validación de propiedad/estado de partida en el servidor.
+2. Validación de tipos con `typeof(arg)` declarando parámetros entrantes como `unknown` (si un Remote no acepta argumentos, anotar `-- @security-allow: no-args` en la línea del handler).
+3. Sanitización numérica contra `NaN` (`x ~= x`), infinitos (`math.abs(x) == math.huge`) y rangos permitidos.
+4. Validación de propiedad, distancia y estado de partida en el servidor.
 
-## 3. Guardrails Operativos
-1. **PROHIBIDO usar `multi_edit` del servidor MCP `Roblox_Studio`.** Todo código se edita en `src/` bajo Git.
+## 3. Seguridad de Monetización y Persistencia
+1. **Idempotencia obligatoria en `MarketplaceService.ProcessReceipt`:** registrar y deduplicar `receiptInfo.PurchaseId` antes de entregar recompensas y antes de retornar `Enum.ProductPurchaseDecision.PurchaseGranted`. Ante fallo de guardado, devolver `Enum.ProductPurchaseDecision.NotProcessedYet`.
 2. **Prohibido confiar en precios, cantidades o recompensas enviados por el cliente.**
-3. **Sin `git push` automático:** `git-keeper` solo realiza commits locales atómicos.
+3. **Cumplimiento regional (`PolicyService`):** todo sistema de gacha, huevos o recompensas aleatorias pagas con Robux DEBE consultar `PolicyService:GetPolicyInfoForPlayerAsync(player).ArePaidRandomItemsRestricted`.
+4. **Persistencia segura:** envolver llamadas a `DataStoreService`/`OrderedDataStore` en `pcall`, usar `UpdateAsync` (o ProfileStore/session-locking) y manejar `game:BindToClose`.
+
+## 4. Guardrails Operativos y Verificación
+1. **PROHIBIDO** `loadstring()`, `require(<AssetId numérico>)`, secretos/API keys hardcodeados y `multi_edit` del MCP `Roblox_Studio`.
+2. **Sin `git push` automático ni comandos destructivos** (`git reset --hard`, `git push --force`).
+3. **Gate automatizado:** `lune run .agents/skills/build/scripts/check-security.luau` valida estas reglas en cada `/build`.

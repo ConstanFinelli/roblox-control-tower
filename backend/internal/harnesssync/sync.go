@@ -17,9 +17,28 @@ import (
 	"roblox-control-tower/backend/internal/models"
 )
 
+const coreVersionTargetRel = ".agents/VERSION"
+
+type syncEntry struct {
+	srcRel string
+	dstRel string
+}
+
 var (
-	syncableSubdirs = []string{"agents", "commands", "rules", "skills"}
-	protectedPaths  = []string{
+	syncableSubdirs = []string{"agents", "commands", "rules", "skills", "scripts"}
+	syncableExts    = map[string]bool{
+		".md":   true,
+		".luau": true,
+	}
+	// Lista explícita de archivos obsoletos de v1.x a retirar en v2.0 sin tocar skills custom del proyecto.
+	deprecatedCorePaths = []string{
+		".agents/agents/director.md",
+		".agents/agents/design-lead.md",
+		".agents/agents/mobile-ui-dev.md",
+		".agents/agents/git-keeper.md",
+		".agents/commands/plan.md",
+	}
+	protectedPaths = []string{
 		".agents/config.yaml",
 		".agents/state.json",
 		"default.project.json",
@@ -32,19 +51,21 @@ var (
 func ReadCoreVersion(coreDir string) string {
 	raw, err := os.ReadFile(filepath.Join(coreDir, "VERSION"))
 	if err != nil {
-		return "1.2.0"
+		return "2.0.0"
 	}
 	v := strings.TrimSpace(string(raw))
 	if v == "" {
-		return "1.2.0"
+		return "2.0.0"
 	}
 	return v
 }
 
-// ListCoreSyncFiles returns relative paths (e.g. ".agents/rules/luau-style.md") inside harness-core/.agents.
+// ListCoreSyncFiles returns relative paths (e.g. ".agents/rules/luau-style.md",
+// ".agents/scripts/state.luau") that exist directly at filepath.Join(coreDir, rel).
 func ListCoreSyncFiles(coreDir string) ([]string, error) {
 	agentsRoot := filepath.Join(coreDir, ".agents")
 	var files []string
+
 	for _, sub := range syncableSubdirs {
 		subDir := filepath.Join(agentsRoot, sub)
 		if info, err := os.Stat(subDir); err != nil || !info.IsDir() {
@@ -54,7 +75,12 @@ func ListCoreSyncFiles(coreDir string) ([]string, error) {
 			if err != nil || d.IsDir() {
 				return nil
 			}
-			if !strings.HasSuffix(strings.ToLower(d.Name()), ".md") {
+			name := d.Name()
+			if strings.HasPrefix(name, ".") {
+				return nil
+			}
+			ext := strings.ToLower(filepath.Ext(name))
+			if !syncableExts[ext] {
 				return nil
 			}
 			rel, err := filepath.Rel(coreDir, path)
@@ -72,10 +98,35 @@ func ListCoreSyncFiles(coreDir string) ([]string, error) {
 	return files, nil
 }
 
+// listCoreSyncEntries incluye el mapeo VERSION -> .agents/VERSION además de ListCoreSyncFiles.
+func listCoreSyncEntries(coreDir string) ([]syncEntry, error) {
+	files, err := ListCoreSyncFiles(coreDir)
+	if err != nil {
+		return nil, err
+	}
+	entries := make([]syncEntry, 0, len(files)+1)
+	if info, err := os.Stat(filepath.Join(coreDir, "VERSION")); err == nil && !info.IsDir() {
+		entries = append(entries, syncEntry{
+			srcRel: "VERSION",
+			dstRel: coreVersionTargetRel,
+		})
+	}
+	for _, rel := range files {
+		entries = append(entries, syncEntry{
+			srcRel: rel,
+			dstRel: rel,
+		})
+	}
+	sort.Slice(entries, func(i, j int) bool {
+		return entries[i].dstRel < entries[j].dstRel
+	})
+	return entries, nil
+}
+
 // ComputeSyncPlan compares harness-core syncable files against a target project without mutating anything.
 func ComputeSyncPlan(coreDir, projectPath, projectID, projectName, currentVersion string) (models.SyncPlan, error) {
 	coreVersion := ReadCoreVersion(coreDir)
-	coreFiles, err := ListCoreSyncFiles(coreDir)
+	coreEntries, err := listCoreSyncEntries(coreDir)
 	if err != nil {
 		return models.SyncPlan{}, err
 	}
@@ -86,16 +137,17 @@ func ComputeSyncPlan(coreDir, projectPath, projectID, projectName, currentVersio
 		CurrentVersion: currentVersion,
 		CoreVersion:    coreVersion,
 		ProtectedFiles: append([]string{}, protectedPaths...),
-		Files:          make([]models.SyncFileDiff, 0, len(coreFiles)),
+		Files:          make([]models.SyncFileDiff, 0, len(coreEntries)+len(deprecatedCorePaths)),
 	}
 
-	for _, rel := range coreFiles {
-		srcPath := filepath.Join(coreDir, filepath.FromSlash(rel))
-		dstPath := filepath.Join(projectPath, filepath.FromSlash(rel))
+	for _, entry := range coreEntries {
+		rel := entry.dstRel
+		srcPath := filepath.Join(coreDir, filepath.FromSlash(entry.srcRel))
+		dstPath := filepath.Join(projectPath, filepath.FromSlash(entry.dstRel))
 
 		srcBytes, err := os.ReadFile(srcPath)
 		if err != nil {
-			return models.SyncPlan{}, fmt.Errorf("read core file %s: %w", rel, err)
+			return models.SyncPlan{}, fmt.Errorf("read core file %s: %w", entry.srcRel, err)
 		}
 
 		dstBytes, err := os.ReadFile(dstPath)
@@ -129,6 +181,24 @@ func ComputeSyncPlan(coreDir, projectPath, projectID, projectName, currentVersio
 		})
 	}
 
+	// Reportar archivos obsoletos de v1.x presentes en el proyecto destino.
+	for _, rel := range deprecatedCorePaths {
+		dstPath := filepath.Join(projectPath, filepath.FromSlash(rel))
+		dstBytes, err := os.ReadFile(dstPath)
+		if os.IsNotExist(err) {
+			continue
+		}
+		if err != nil {
+			return models.SyncPlan{}, fmt.Errorf("read deprecated file %s: %w", rel, err)
+		}
+		plan.ModifiedCount++
+		plan.Files = append(plan.Files, models.SyncFileDiff{
+			Path:   rel,
+			Status: "deleted",
+			Diff:   formatDeletedPreview(dstBytes),
+		})
+	}
+
 	return plan, nil
 }
 
@@ -139,8 +209,9 @@ func ApplySync(coreDir, projectPath string, createBranch bool) (models.SyncApply
 	})
 }
 
-// ApplySyncWithOptions copies syncable harness-core files and optionally creates an isolated
-// atomic commit for .agents/ files and/or executes an explicitly confirmed git push.
+// ApplySyncWithOptions copies syncable harness-core files, prunes deprecated v1.x files,
+// and optionally creates an isolated atomic commit for .agents/ files and/or executes
+// an explicitly confirmed git push.
 func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequest) (models.SyncApplyResult, error) {
 	if opts.AutoPush && !opts.ConfirmPush {
 		return models.SyncApplyResult{}, errors.New("auto_push requiere confirmación explícita (confirm_push: true)")
@@ -150,7 +221,7 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 	}
 
 	coreVersion := ReadCoreVersion(coreDir)
-	coreFiles, err := ListCoreSyncFiles(coreDir)
+	coreEntries, err := listCoreSyncEntries(coreDir)
 	if err != nil {
 		return models.SyncApplyResult{}, err
 	}
@@ -158,6 +229,11 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 	res := models.SyncApplyResult{
 		CoreVersion:      coreVersion,
 		SkippedProtected: append([]string{}, protectedPaths...),
+	}
+
+	hasGitRepo := false
+	if _, err := os.Stat(filepath.Join(projectPath, ".git")); err == nil {
+		hasGitRepo = true
 	}
 
 	if opts.CreateBranch {
@@ -168,9 +244,13 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 		res.BranchCreated = branchName
 	}
 
-	for _, rel := range coreFiles {
-		srcPath := filepath.Join(coreDir, filepath.FromSlash(rel))
-		dstPath := filepath.Join(projectPath, filepath.FromSlash(rel))
+	var writtenFiles []string
+	var deletedTrackedFiles []string
+
+	for _, entry := range coreEntries {
+		rel := entry.dstRel
+		srcPath := filepath.Join(coreDir, filepath.FromSlash(entry.srcRel))
+		dstPath := filepath.Join(projectPath, filepath.FromSlash(entry.dstRel))
 
 		srcBytes, err := os.ReadFile(srcPath)
 		if err != nil {
@@ -186,16 +266,44 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 		if err := os.WriteFile(dstPath, srcBytes, 0o644); err != nil {
 			return res, err
 		}
+		writtenFiles = append(writtenFiles, rel)
 		res.UpdatedFiles = append(res.UpdatedFiles, rel)
 	}
 
-	if opts.AutoCommit && len(res.UpdatedFiles) > 0 {
-		if _, err := os.Stat(filepath.Join(projectPath, ".git")); err != nil {
+	// Retirar archivos obsoletos de v1.x (solo la lista explícita).
+	for _, rel := range deprecatedCorePaths {
+		dstPath := filepath.Join(projectPath, filepath.FromSlash(rel))
+		if _, err := os.Stat(dstPath); os.IsNotExist(err) {
+			continue
+		} else if err != nil {
+			return res, err
+		}
+
+		wasTracked := hasGitRepo && isTrackedInGit(projectPath, rel)
+		if err := os.Remove(dstPath); err != nil {
+			return res, fmt.Errorf("remove deprecated file %s: %w", rel, err)
+		}
+		if wasTracked {
+			deletedTrackedFiles = append(deletedTrackedFiles, rel)
+		}
+		res.UpdatedFiles = append(res.UpdatedFiles, rel)
+	}
+
+	if opts.AutoCommit && (len(writtenFiles) > 0 || len(deletedTrackedFiles) > 0) {
+		if !hasGitRepo {
 			return res, errors.New("el proyecto no es un repositorio git; no se pudo hacer commit")
 		}
-		addArgs := append([]string{"add", "--"}, res.UpdatedFiles...)
-		if _, err := runGit(projectPath, addArgs...); err != nil {
-			return res, fmt.Errorf("git add falló: %w", err)
+		if len(writtenFiles) > 0 {
+			addArgs := append([]string{"add", "--"}, writtenFiles...)
+			if _, err := runGit(projectPath, addArgs...); err != nil {
+				return res, fmt.Errorf("git add falló: %w", err)
+			}
+		}
+		if len(deletedTrackedFiles) > 0 {
+			rmArgs := append([]string{"rm", "--cached", "--ignore-unmatch", "--"}, deletedTrackedFiles...)
+			if _, err := runGit(projectPath, rmArgs...); err != nil {
+				return res, fmt.Errorf("git rm --cached falló: %w", err)
+			}
 		}
 		commitMsg := fmt.Sprintf("chore(harness): sync harness-core v%s", coreVersion)
 		if _, err := runGit(projectPath, "commit", "-m", commitMsg); err != nil {
@@ -223,6 +331,11 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 	}
 
 	return res, nil
+}
+
+func isTrackedInGit(projectPath, rel string) bool {
+	_, err := runGit(projectPath, "ls-files", "--error-unmatch", "--", rel)
+	return err == nil
 }
 
 func ensureCleanAndSwitchBranch(projectPath, branchName string) error {
@@ -278,6 +391,24 @@ func formatAddedPreview(src []byte) string {
 	}
 	if len(lines) > limit {
 		fmt.Fprintf(&b, "... (+%d líneas más)\n", len(lines)-limit)
+	}
+	return b.String()
+}
+
+func formatDeletedPreview(old []byte) string {
+	lines := strings.Split(strings.ReplaceAll(string(old), "\r\n", "\n"), "\n")
+	limit := len(lines)
+	if limit > 30 {
+		limit = 30
+	}
+	var b strings.Builder
+	for i := 0; i < limit; i++ {
+		b.WriteString("- ")
+		b.WriteString(lines[i])
+		b.WriteByte('\n')
+	}
+	if len(lines) > limit {
+		fmt.Fprintf(&b, "... (-%d líneas más)\n", len(lines)-limit)
 	}
 	return b.String()
 }

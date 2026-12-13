@@ -28,15 +28,9 @@ description: Fase 2B del harness v1.4. Define Art Bible espacial, layout en 3 ca
      - `Atmosphere`: tabla con el preset de la Art Bible.
    - Implementa en `src/ServerScriptService/World/MapBuilder.luau` el modo `"Greybox"` que lee `MapBlueprint.luau` y genera primitivas ancladas con el código de color semántico de `level-design-and-3d.md` (preparado para que `/map-assembly` cambie el modo a `"Final"` sin reescribir coordenadas).
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
-Preserva campos existentes y actualiza:
-- `harness_version`: `"1.4"`
-- `phase`: `"2b-map-design"`
-- `phase_label`: `"Diseño de Mapa, Art Bible & Greybox"`
-- `checks.map_design`: `"pass"` | `"fail"` (cubre spec + `MapBlueprint.luau` + greybox; NO marca `map_audit` todavía)
-- `checks.map_audit`: `"pending"`
-- `artifacts.map_layout`: `"docs/specs/map-layout.md"`
-- `artifacts.asset_manifest`: `"docs/specs/asset-manifest.md"`
-- `artifacts.map_blueprint`: `"src/ReplicatedStorage/Modules/World/MapBlueprint.luau"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/map-design"`
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|fail>` según el resultado (cubre spec + `MapBlueprint.luau` + greybox; NO marca `map_audit` todavía):
+
+```bash
+lune run .agents/scripts/state.luau batch --skill=/map-design phase=2b-map-design "phase_label=Diseño de Mapa, Art Bible & Greybox" checks.map_design=<pass|fail> checks.map_audit=pending artifacts.map_layout=docs/specs/map-layout.md artifacts.asset_manifest=docs/specs/asset-manifest.md artifacts.map_blueprint=src/ReplicatedStorage/Modules/World/MapBlueprint.luau
+```

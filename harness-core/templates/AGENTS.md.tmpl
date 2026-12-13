@@ -1,36 +1,33 @@
-# OBLIGATORIO: Lee y aplica ~/.gemini/config/skills/roblox-dev-skill/SKILL.md antes de diseñar o escribir cualquier código Luau.
-
 # {{.DisplayName}} — Harness Multi-Agente de Desarrollo en Roblox (v{{.HarnessVersion}})
 
-**Género:** {{.Genre}}
-**Build Mode:** `{{.BuildMode}}`
-**Stack:** Roblox Studio + Rojo 7.7+ + Luau (`--!strict`) + `roblox-dev-skill` + MCP `Roblox_Studio` + MCP `Blender` + MCP ForgeGUI (opcional: UI 2D & ExternalOrganic)
+**Género:** {{.Genre}} | **Build Mode:** `{{.BuildMode}}`
+**Stack:** Roblox Studio + Rojo 7.7+ + Luau (`--!strict`) + Lune + MCP `Roblox_Studio` + MCP `Blender` + MCP `ForgeGUI` (opcional)
+**Configuración y Referencias:** `.agents/config.yaml` · **Memoria Viva:** `docs/lessons.md` (leer antes de editar `src/`)
 
 ---
 
 ## 1. Reglas No Negociables
 
-1. **Fuente única de verdad:** Todo código vive en `src/` bajo control de Git y se compila con `rojo build` / `rojo serve`. **PROHIBIDO usar `multi_edit` del servidor MCP `Roblox_Studio`.**
-2. **Ámbitos estrictos:** Cada subagente solo edita su carpeta asignada (`Gameplay/`, `Economy/`, `World/`, `UI/`, `StarterGui/`, `Assets/`).
-3. **Contratos primero (`/freeze`) y Blockout antes del Arte (`/map-design`):** `Types.luau`, `Remotes.luau`, `DataSchema.luau` y `Bootstrap.*.luau` quedan bloqueados tras Gate 2; ningún mapa pasa a modelado final en Blender sin blockout y métricas en studs validadas (`1 stud = 0.28 m`) y ningún mapa se da por terminado sin pasar /map-assembly con validación espacial determinística (checks.map_audit == "pass").
-4. **El Servidor es la única autoridad:** Todo `OnServerEvent` / `OnServerInvoke` valida `Remotes.checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de partida.
-5. **Rendimiento Espacial y 3D:** Cumplir presupuestos de triángulos, `CollisionFidelity = Box/Hull` (nunca `Precise` en decoración) y transforms `(1,1,1)` al exportar desde Blender MCP (`.agents/rules/level-design-and-3d.md`).
-6. **Telemetría v1.3:** Al finalizar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/mobile-audit`, `/build`, `/playtest`, `/commit`, `/report`, `/map-assembly`, `/ui-assets`, `/map-retrofit`), actualizar `.agents/state.json`.
+1. **Fuente única de verdad:** Todo código vive en `src/` bajo Git y se compila con `rojo build` / `rojo serve`. **PROHIBIDO usar `multi_edit` del MCP `Roblox_Studio`.**
+2. **Ámbitos estrictos:** Cada agente edita únicamente sus rutas permitidas. Las reglas técnicas viven en `.agents/rules/` (`luau-style.md`, `security.md`, `level-design-and-3d.md`, `forgegui-assets.md`) y las referencias externas se cargan **bajo demanda** vía `.agents/config.yaml`.
+3. **Contratos sellados (`/freeze`) y Mapas validados (`/map-design` → `/map-assembly` o `/map-retrofit`):** `Types.luau`, `Remotes.luau`, `DataSchema.luau`, `Bootstrap.*.luau` y `default.project.json` quedan sellados por SHA-256 tras Gate 2 (`freeze-lock.luau`). Ningún mapa se da por cerrado sin `checks.map_audit == "pass"`.
+4. **Autoridad del Servidor y Seguridad Determinística:** Todo `OnServerEvent` / `OnServerInvoke` en `ServerScriptService/` valida `checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de servidor (`check-security.luau`). `ProcessReceipt` es idempotente por `PurchaseId`.
+5. **Escalabilidad, Tests y Rendimiento:** Archivos de lógica `≤ 450` líneas (`check-code-health.luau`), lógica pura cubierta por unit tests en Lune (`tests/**/*.spec.luau`), presupuesto de triángulos/móvil y Game Feel (`SoundCatalog.luau` + feedback `< 100 ms`).
+6. **Telemetría Atómica v2.0:** Ningún agente edita `.agents/state.json` manualmente; toda actualización de fase, gate o check se ejecuta vía `lune run .agents/scripts/state.luau` al cerrar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/map-assembly`, `/map-retrofit`, `/ui-assets`, `/mobile-audit`, `/refactor-audit`, `/build`, `/playtest`, `/commit`, `/report`).
 
 ---
 
-## 2. Equipo de Agentes (3 Niveles)
+## 2. Equipo de Agentes (8 Roles, 3 Niveles)
 
 | Nivel | Agente | Ámbito Permitido |
-|---|---|---|
-| 1 | `director` | `docs/plans/`, `docs/reports/`, `docs/backlog.md`, `.agents/state.json` |
-| 2 | `design-lead` | `docs/specs/`, `docs/architecture/`, `src/ReplicatedStorage/Types.luau` |
-| 2 | `tech-lead` | `default.project.json`, `src/ReplicatedStorage/`, `Bootstrap.*.luau`, `docs/architecture/` |
-| 3 | `map-designer` | `docs/specs/map-layout.md`, `docs/specs/asset-manifest.md`, `src/ReplicatedStorage/Modules/World/`, `src/ServerScriptService/World/` |
-| 3 | `blender-3d-artist` | `assets/blender/`, `assets/exports/`, `src/ReplicatedStorage/Assets/Catalog.luau`, `docs/architecture/asset-pipeline.md` + MCP `Blender` |
-| 3 | `gameplay-dev` | `src/ServerScriptService/Gameplay/`, `src/ReplicatedStorage/Modules/Gameplay/` |
-| 3 | `economy-dev` | `src/ServerScriptService/Economy/`, `src/ReplicatedStorage/Modules/Economy/` |
-| 3 | `ui-dev` | `src/StarterPlayerScripts/UI/`, `src/StarterGui/`, `assets/exports/ui/`, `src/ReplicatedStorage/Assets/UIAssetCatalog.luau` + MCP `ForgeGUI` |
-| 3 | `mobile-ui-dev` | `UIResponsiveMath.luau`, `docs/qa/mobile-ui-*.md`, pase secuencial 3B en `UI/` |
-| 3 | `qa` | `docs/qa/` + MCP `Roblox_Studio` (solo lectura/playtest) |
-| 3 | `git-keeper` | Operaciones Git locales no destructivas (`/commit`, sin `git push` automático) |
+| :---: | :--- | :--- |
+| 1 | `game-director` | `docs/gdd.md`, `docs/backlog.md`, `docs/specs/`, `docs/plans/`, `docs/reports/` (nunca toca `src/`) |
+| 2 | `tech-lead` | `default.project.json`, `Types.luau`, `Remotes.luau`, `DataSchema.luau`, `Bootstrap.*.luau`, `docs/architecture/`, `/refactor-audit` |
+| 3 | `gameplay-dev` | `src/ServerScriptService/Gameplay/`, `src/ReplicatedStorage/Modules/Gameplay/`, `src/StarterPlayerScripts/Gameplay/`, `tests/gameplay/` |
+| 3 | `economy-dev` | `src/ServerScriptService/Economy/`, `src/ReplicatedStorage/Modules/Economy/`, `tests/economy/` |
+| 3 | `map-designer` | `docs/specs/map-layout.md`, `docs/specs/asset-manifest*.md`, `src/ReplicatedStorage/Modules/World/`, `src/ServerScriptService/World/`, `src/StarterPlayerScripts/World/` |
+| 3 | `blender-3d-artist` | `assets/blender/`, `assets/raw/forgegui/`, `assets/exports/`, `src/ReplicatedStorage/Assets/Catalog.luau`, `docs/architecture/asset-pipeline.md` + MCP `Blender` / `ForgeGUI` (`ExternalOrganic`) |
+| 3 | `ui-dev` | `src/StarterPlayerScripts/UI/`, `src/StarterGui/`, `src/ReplicatedStorage/Modules/UI/`, `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`, `assets/exports/ui/`, `assets/exports/marketing/` + MCP `ForgeGUI` (UI 2D) |
+| 3 | `qa` | `docs/qa/`, `docs/lessons.md` + Lune validators + MCP `Roblox_Studio` (solo lectura / `execute_luau` efímero) |
+
+*Nota: Las operaciones Git locales atómicas se ejecutan con la skill `/commit` (sin `git push` automático).*

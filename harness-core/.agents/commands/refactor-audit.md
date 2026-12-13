@@ -1,0 +1,3 @@
+Ejecuta el skill `.agents/skills/refactor-audit/SKILL.md` asumiendo el rol de `.agents/agents/tech-lead.md`.
+
+Corre `check-code-health.luau`, genera `docs/qa/refactor-plan.md` para dividir archivos sobredimensionados (`> 450` líneas) en Orquestador + Submódulos sin alterar contratos congelados ni comportamiento, corrige anti-patrones de rendimiento, valida con `stylua` + `luau-lsp` + `rojo build` y actualiza `.agents/state.json`.

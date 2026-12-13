@@ -1,6 +1,6 @@
 ---
 name: map-assembly
-description: Fase 3A-bis del harness v1.4. Ensambla el mapa final reemplazando el greybox con los assets de Catalog.luau, aplica set dressing en clusters, configura Lighting/Atmosphere y ejecuta la auditoría espacial determinística, actualizando .agents/state.json.
+description: Fase 3A-bis del harness v2. Ensambla el mapa final reemplazando el greybox con los assets de Catalog.luau, aplica set dressing en clusters, configura Lighting/Atmosphere y ejecuta la auditoría espacial determinística, actualizando .agents/state.json.
 ---
 
 # Skill: `/map-assembly` (Ensamblaje Final, Set Dressing, Atmósfera y Auditoría Espacial)
@@ -39,13 +39,9 @@ description: Fase 3A-bis del harness v1.4. Ensambla el mapa final reemplazando e
      5. Altura libre sobre `SpawnLocation`, pasillos (`Corridor`) o puertas (`Doorway`) `< 14 studs`.
      6. Presencia de primitivas con tag `Greybox` residuales en modo `"Final"`.
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
-Preserva campos existentes y actualiza:
-- `harness_version`: `"1.4"`
-- `phase`: `"3a-execution"`
-- `phase_label`: `"Ensamblaje Final & Auditoría de Mapa"`
-- `checks.map_assembly`: `"pass"` | `"fail"`
-- `checks.map_audit`: `"pass"` | `"fail"` (exclusivamente a partir del resultado del Paso 5)
-- `artifacts.map_audit`: `"docs/qa/map-audit.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/map-assembly"`
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), estableciendo `checks.map_audit` exclusivamente según el resultado del Paso 5:
+
+```bash
+lune run .agents/scripts/state.luau batch --skill=/map-assembly phase=3a-execution "phase_label=Ensamblaje Final & Auditoría de Mapa" checks.map_assembly=<pass|fail> checks.map_audit=<pass|fail> artifacts.map_audit=docs/qa/map-audit.md
+```

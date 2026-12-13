@@ -1,6 +1,6 @@
 ---
 name: map-retrofit
-description: Skill de mejora quirúrgica para proyectos existentes (Harness v1.4). Audita un mapa ya construido en modo legacy, fija una Art Bible retroactiva, actualiza Lighting/Atmosphere, solicita solo los assets de mayor impacto visual (80/20) y aplica set dressing no destructivo, actualizando .agents/state.json.
+description: Skill de mejora quirúrgica para proyectos existentes (Harness v2). Audita un mapa ya construido en modo legacy, fija una Art Bible retroactiva, actualiza Lighting/Atmosphere, solicita solo los assets de mayor impacto visual (80/20) y aplica set dressing no destructivo, actualizando .agents/state.json.
 ---
 
 # Skill: `/map-retrofit` (Auditoría y Mejora Quirúrgica de Mapas Existentes)
@@ -48,13 +48,9 @@ description: Skill de mejora quirúrgica para proyectos existentes (Harness v1.4
    - Vuelve a ejecutar `validate-map.luau` (con `--strict` si ya se etiquetaron las piezas base, o en modo `auto`) / `runtime-audit.luau` y sobreescribe `docs/qa/map-audit.md`.
    - El gate **DEBE fallar** (`checks.map_retrofit = "fail"`) si persisten errores bloqueantes (`ERROR > 0`) o si siguen activos `MISSING_ATMOSPHERE` y `NO_POST_PROCESSING`.
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.4)
-Preserva campos existentes y actualiza:
-- `harness_version`: `"1.4"`
-- `phase_label`: `"Retrofit & Mejora de Mapa Existente"`
-- `checks.map_retrofit`: `"pass"` | `"fail"`
-- `checks.map_audit`: `"pass"` | `"fail"`
-- `artifacts.map_upgrade_plan`: `"docs/qa/map-upgrade-plan.md"`
-- `artifacts.map_audit`: `"docs/qa/map-audit.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/map-retrofit"`
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|fail>` según la re-auditoría del Paso 5:
+
+```bash
+lune run .agents/scripts/state.luau batch --skill=/map-retrofit "phase_label=Retrofit & Mejora de Mapa Existente" checks.map_retrofit=<pass|fail> checks.map_audit=<pass|fail> artifacts.map_upgrade_plan=docs/qa/map-upgrade-plan.md artifacts.map_audit=docs/qa/map-audit.md
+```

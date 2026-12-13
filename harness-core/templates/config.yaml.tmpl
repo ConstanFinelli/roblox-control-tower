@@ -1,0 +1,20 @@
+# .agents/config.yaml — Configuración local del Harness v{{.HarnessVersion}}
+project:
+  name: "{{.DisplayName}}"
+  genre: "{{.Genre}}"
+  build_mode: "{{.BuildMode}}" # standard | code-only | procedural
+
+# Rutas opcionales a bibliotecas externas de referencia (ajustar por máquina/SO; si no existe, el agente trabaja solo con .agents/rules/)
+references:
+  roblox_dev_skill: "${ROBLOX_DEV_SKILL_DIR:-~/.gemini/config/skills/roblox-dev-skill}"
+  blender_mcp_skills: "${BLENDER_MCP_SKILLS_DIR:-~/.gemini/config/plugins/antigravity-blender-mcp/skills}"
+
+mcp:
+  roblox_studio: true
+  blender: true
+  forgegui: false # poner true si el proyecto usa ForgeGUI MCP (UI 2D / ExternalOrganic)
+
+budgets:
+  code_warn_lines: 300
+  code_max_lines: 450
+  mobile_memory_max_mb: 450

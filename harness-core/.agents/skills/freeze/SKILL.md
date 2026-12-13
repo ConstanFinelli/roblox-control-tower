@@ -1,26 +1,29 @@
 ---
 name: freeze
-description: Fase 2 del harness v1.2. Congela Types.luau, Remotes.luau y DataSchema.luau con tech-lead y actualiza .agents/state.json.
+description: Fase 2 del harness v2.0. Congela contratos compartidos y bootstraps con tech-lead, calcula hashes SHA-256 reales con freeze-lock.luau, valida tipado/tests y detiene en Gate 2 (interface-freeze).
 ---
 
-# Skill: `/freeze` (Fase 2 — Congelación de Contratos)
+# Skill: `/freeze` (Fase 2 — Congelación Criptográfica de Contratos)
 
-1. Verifica que Gate 1 (`planning`) fue aprobado.
-2. `tech-lead` (con `design-lead` en tipos) define y congela:
+**Agente ejecutor:** `tech-lead` (consume specs de `docs/specs/` sin ceder escritura en `src/`).
+
+1. **Precondición (Gate 1):** Verifica con `lune run .agents/scripts/state.luau get pending_gate` que Gate 1 (`planning`) fue aprobado (`pending_gate == null` o aprobación explícita del usuario).
+2. **Definición de Contratos (`--!strict` obligatorio en línea 1):**
    - `src/ReplicatedStorage/Types.luau`
-   - `src/ReplicatedStorage/Remotes.luau` (con `checkRateLimit` y sanitización)
+   - `src/ReplicatedStorage/Remotes.luau` (con `checkRateLimit` y sanitización `NaN`/`Inf`)
    - `src/ReplicatedStorage/DataSchema.luau` (`SCHEMA_VERSION`, `table.freeze`, `reconcileAndMigrate`)
-   - `docs/architecture/interfaces.md`
-3. Verifica que todos los contratos inicien con `--!strict`.
-4. **Detente en Gate 2 (`interface-freeze`)** para revisión humana.
-
-## Actualización Obligatoria de `.agents/state.json` (Harness v1.2)
-Al finalizar, actualiza `.agents/state.json` estableciendo:
-- `phase`: `"2-freeze"`
-- `phase_label`: `"Congelación de Interfaces"`
-- `pending_gate`: `"interface-freeze"`
-- `contracts_frozen`: `true`
-- `schema_version`: valor entero de `SCHEMA_VERSION`
-- `artifacts.interfaces`: `"docs/architecture/interfaces.md"`
-- `updated_at`: timestamp ISO-8601 UTC actual
-- `updated_by_skill`: `"/freeze"`
+   - `src/ServerScriptService/Bootstrap.server.luau` y `src/StarterPlayerScripts/Bootstrap.client.luau`
+   - `default.project.json` y `docs/architecture/interfaces.md`
+3. **Verificación Pre-Congelación:**
+   - Ejecuta `rojo sourcemap`, `luau-lsp analyze` y `rojo build -o build.rbxl`.
+   - Si existe `tests/economy/DataSchema.spec.luau` (recomendado), corre `lune run .agents/skills/build/scripts/run-tests.luau`.
+4. **Sellado SHA-256 y Telemetría Atómica:**
+   - Ejecuta el sellado determinístico (calcula SHA-256 normalizado LF, valida `--!strict`, extrae `SCHEMA_VERSION` y actualiza `.agents/state.json`):
+     ```bash
+     lune run .agents/skills/freeze/scripts/freeze-lock.luau lock
+     ```
+   - Actualiza fase y gate mediante CLI atómica:
+     ```bash
+     lune run .agents/scripts/state.luau batch --skill=/freeze phase=2-freeze "phase_label=Congelación de Interfaces" pending_gate=interface-freeze artifacts.interfaces=docs/architecture/interfaces.md
+     ```
+5. **Detente en Gate 2 (`interface-freeze`)** para revisión humana antes de habilitar Fase 3A.

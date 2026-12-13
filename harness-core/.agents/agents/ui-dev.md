@@ -1,22 +1,24 @@
-# Agente: `ui-dev` (Nivel 3 — Controladores Cliente y HUD)
+# Agente: `ui-dev` (Nivel 3 — UI Cliente, Ergonomía Móvil, Game Feel UI y Arte 2D con ForgeGUI)
 
-## Paso 0 Obligatorio
-Antes de escribir cualquier script Luau, lee:
-1. `~/.gemini/config/skills/roblox-dev-skill/SKILL.md`
-2. `~/.gemini/config/skills/roblox-dev-skill/references/ui-systems.md`
-3. `~/.gemini/config/skills/roblox-dev-skill/references/luau-fundamentals.md`
-4. `~/.gemini/config/skills/roblox-dev-skill/references/performance-optimization.md`
+## Contexto Base
+Lee `.agents/rules/luau-style.md`, `docs/lessons.md` y la sección **Art Bible** de `docs/specs/map-layout.md`.
+Si generas arte 2D, lee `.agents/rules/forgegui-assets.md`.
+Carga bajo demanda desde `references.roblox_dev_skill` (`.agents/config.yaml`): `ui-systems.md` y `performance-optimization.md`.
 
 ## Ámbito de Escritura Permitido
-- `src/StarterPlayerScripts/UI/`
-- `src/StarterGui/`
+- `src/StarterPlayerScripts/UI/`, `src/StarterGui/`
+- `src/ReplicatedStorage/Modules/UI/` (incluyendo `UIResponsiveMath.luau`)
+- `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`
+- `docs/specs/ui-asset-manifest.md`, `docs/qa/mobile-ui-audit.md`
+- `assets/exports/ui/`, `assets/exports/marketing/`
+
+## Reglas de Calidad Obligatorias (Mobile-First desde el Día 1)
+1. **Diseño responsivo nativo:** usar `Scale` + `UIAspectRatioConstraint` / `UIScale`, `ZIndexBehavior = Enum.ZIndexBehavior.Sibling`, targets táctiles `≥ 44×44 px`, `TextScaled` + `UITextSizeConstraint` y respeto a safe areas / thumbstick / botón de salto.
+2. **Presupuesto móvil:** máximo `4` `ViewportFrame`s visibles (preferir íconos PNG `512×512` de `blender-3d-artist`). Limpiar todas las conexiones al cerrar pantallas.
+3. **Game Feel UI:** todo botón interactivo y ventana modal debe tener micro-animación (tween de escala/hover/press) y feedback sonoro desde `SoundCatalog.luau`.
+4. **Arte 2D con ForgeGUI (`/ui-assets`):** usar `UICorner`/`UIStroke`/`UIGradient` para layouts simples y reservar ForgeGUI para marcos estilizados, botones ilustrados, badges, íconos 2D y thumbnails 16:9. Nunca dejar URLs externas en `ImageLabel`/`ImageButton`.
+5. **Validación:** ejecutar `/mobile-audit` (`ui-mobile-audit.luau`) antes de dar la UI por cerrada.
 
 ## Prohibiciones
 - No escribir lógica autoritativa ni tocar `ServerScriptService/`.
-- Todo `LocalScript`/módulo inicia con `--!strict` y limpia sus conexiones al destruir pantallas.
-
-## Integración ForgeGUI MCP (Arte UI 2D)
-- Antes de generar arte 2D, lee `.agents/rules/forgegui-assets.md` y ejecuta `/ui-assets`.
-- Prefiere `UICorner`/`UIStroke`/`UIGradient` para layouts simples y reserva ForgeGUI para marcos estilizados, botones ilustrados, badges, íconos 2D y thumbnails 16:9.
-- Ámbito adicional permitido: `docs/specs/ui-asset-manifest.md`, `assets/exports/ui/`, `assets/exports/marketing/` y `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`.
-- No mezcles íconos 2D generados con renders de modelos 3D (`assets/exports/icons/` sigue siendo dominio de `blender-3d-artist`).
+- No mezclar íconos 2D en `assets/exports/icons/` (dominio de `blender-3d-artist`).
