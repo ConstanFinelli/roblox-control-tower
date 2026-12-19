@@ -11,7 +11,6 @@ import (
 	"path/filepath"
 	"regexp"
 	"strings"
-	"text/template"
 	"time"
 
 	"roblox-control-tower/backend/internal/harnesssync"
@@ -64,7 +63,7 @@ func ScaffoldGame(rootDir, coreDir, ciDir string, req models.ScaffoldRequest) (m
 		return nil
 	}
 
-	// 1. Copy syncable .agents/* from harness-core
+	// 1. Copy syncable core files (.agents/* and root AGENTS.md) from harness-core
 	coreFiles, err := harnesssync.ListCoreSyncFiles(coreDir)
 	if err != nil {
 		return res, fmt.Errorf("list harness-core files: %w", err)
@@ -79,16 +78,19 @@ func ScaffoldGame(rootDir, coreDir, ciDir string, req models.ScaffoldRequest) (m
 		}
 	}
 
-	// 2. Render AGENTS.md
-	agentsMd, err := renderAgentsMD(coreDir, displayName, genre, coreVersion, buildMode)
-	if err != nil {
+	// 2. Write .agents/VERSION and initialize docs/lessons.md (AGENTS.md ya viene del Paso 1)
+	if err := writeRel(".agents/VERSION", []byte(coreVersion+"\n")); err != nil {
 		return res, err
 	}
-	if err := writeRel("AGENTS.md", agentsMd); err != nil {
+	lessonsContent := []byte("# Lessons Learned\n\n> Memoria viva del proyecto. Leer antes de editar `src/` y registrar aquí cada bug o trampa resuelta.\n\n## Registro\n")
+	if tmplLessons, err := os.ReadFile(filepath.Join(coreDir, "templates", "lessons.md.tmpl")); err == nil && len(bytes.TrimSpace(tmplLessons)) > 0 {
+		lessonsContent = tmplLessons
+	}
+	if err := writeRel("docs/lessons.md", lessonsContent); err != nil {
 		return res, err
 	}
 
-	// 3. .agents/config.yaml & .agents/state.json (v1.2)
+	// 3. .agents/config.yaml & .agents/state.json (v2.1)
 	cfgYAML := fmt.Sprintf(`version: "%s"
 build_mode: "%s"
 
@@ -99,6 +101,27 @@ project:
   harness_version: "%s"
   rojo_project: "default.project.json"
   build_output: "build/%s.rbxlx"
+
+references:
+  roblox_brain: "${ROBLOX_BRAIN_DIR:-~/.gemini/config/skills/roblox-brain/skills}"
+  roblox_dev_skill: "${ROBLOX_DEV_SKILL_DIR:-~/.gemini/config/skills/roblox-dev-skill}"
+  blender_mcp_skills: "${BLENDER_MCP_SKILLS_DIR:-~/.gemini/config/plugins/antigravity-blender-mcp/skills}"
+
+mcp:
+  roblox_studio: true
+  blender: true
+  forgegui: false
+
+budgets:
+  code_warn_lines: 300
+  code_max_lines: 450
+  mobile_memory_max_mb: 450
+
+documents:
+  gdd: "docs/gdd.md"
+  backlog: "docs/backlog.md"
+  interfaces: "docs/architecture/interfaces.md"
+  lessons: "docs/lessons.md"
 
 roblox:
   universe_id: ""
@@ -112,7 +135,7 @@ roblox:
 	stateJSON, err := json.MarshalIndent(map[string]any{
 		"project_id":       slug,
 		"project_name":     displayName,
-		"harness_version":  "1.3",
+		"harness_version":  coreVersion,
 		"iteration":        1,
 		"phase":            "1-planning",
 		"phase_label":      "Planificación",
@@ -128,6 +151,9 @@ roblox:
 			"strict_scripts":      "6/6",
 			"stylua":              "pending",
 			"luau_lsp":            "pending",
+			"code_health":         "pending",
+			"security_audit":      "pending",
+			"unit_tests":          "pending",
 			"deprecated_api_scan": "pending",
 			"rojo_build":          "pending",
 			"map_audit":           "pending",
@@ -138,9 +164,11 @@ roblox:
 		"artifacts": map[string]any{
 			"plan":             "docs/plans/iteration-1.md",
 			"interfaces":       "docs/architecture/interfaces.md",
+			"lessons":          "docs/lessons.md",
 			"map_layout":       nil,
 			"asset_manifest":   nil,
 			"asset_pipeline":   nil,
+			"storefront_brief": nil,
 			"build_report":     nil,
 			"mobile_audit":     nil,
 			"playtest_report":  nil,
@@ -162,7 +190,7 @@ roblox:
 		"tree": map[string]any{
 			"$className": "DataModel",
 			"Workspace": map[string]any{
-				"$className":             "Workspace",
+				"$className":              "Workspace",
 				"$ignoreUnknownInstances": true,
 				"Baseplate": map[string]any{
 					"$className": "Part",
@@ -182,27 +210,27 @@ roblox:
 				},
 			},
 			"ReplicatedStorage": map[string]any{
-				"$className":             "ReplicatedStorage",
+				"$className":              "ReplicatedStorage",
 				"$ignoreUnknownInstances": true,
-				"$path":                  "src/ReplicatedStorage",
+				"$path":                   "src/ReplicatedStorage",
 			},
 			"ServerScriptService": map[string]any{
-				"$className":             "ServerScriptService",
+				"$className":              "ServerScriptService",
 				"$ignoreUnknownInstances": true,
-				"$path":                  "src/ServerScriptService",
+				"$path":                   "src/ServerScriptService",
 			},
 			"StarterPlayer": map[string]any{
 				"$className": "StarterPlayer",
 				"StarterPlayerScripts": map[string]any{
-					"$className":             "StarterPlayerScripts",
+					"$className":              "StarterPlayerScripts",
 					"$ignoreUnknownInstances": true,
-					"$path":                  "src/StarterPlayerScripts",
+					"$path":                   "src/StarterPlayerScripts",
 				},
 			},
 			"StarterGui": map[string]any{
-				"$className":             "StarterGui",
+				"$className":              "StarterGui",
 				"$ignoreUnknownInstances": true,
-				"$path":                  "src/StarterGui",
+				"$path":                   "src/StarterGui",
 			},
 		},
 	}, "", "  ")
@@ -234,11 +262,15 @@ lune = "lune-org/lune@0.8.9"
 		"src/ServerScriptService/Gameplay/init.meta.json",
 		"src/ServerScriptService/Economy/init.meta.json",
 		"src/ServerScriptService/World/init.meta.json",
+		"src/StarterPlayerScripts/Gameplay/init.meta.json",
+		"src/StarterPlayerScripts/World/init.meta.json",
+		"src/StarterPlayerScripts/VFX/init.meta.json",
 		"src/StarterPlayerScripts/UI/init.meta.json",
 		"src/StarterGui/init.meta.json",
 		"src/ReplicatedStorage/Modules/Gameplay/init.meta.json",
 		"src/ReplicatedStorage/Modules/Economy/init.meta.json",
 		"src/ReplicatedStorage/Modules/World/init.meta.json",
+		"src/ReplicatedStorage/Modules/UI/init.meta.json",
 	}
 	for _, mf := range metaFolders {
 		if err := writeRel(mf, metaJSON); err != nil {
@@ -250,6 +282,12 @@ lune = "lune-org/lune@0.8.9"
 		return res, err
 	}
 	if err := writeRel("assets/exports/.gitkeep", []byte("")); err != nil {
+		return res, err
+	}
+	if err := writeRel("assets/exports/ui/.gitkeep", []byte("")); err != nil {
+		return res, err
+	}
+	if err := writeRel("assets/exports/marketing/.gitkeep", []byte("")); err != nil {
 		return res, err
 	}
 
@@ -587,26 +625,6 @@ end
 	}
 
 	return res, nil
-}
-
-func renderAgentsMD(coreDir, displayName, genre, harnessVersion, buildMode string) ([]byte, error) {
-	tmplPath := filepath.Join(coreDir, "templates", "AGENTS.md.tmpl")
-	raw, err := os.ReadFile(tmplPath)
-	if err != nil {
-		return nil, fmt.Errorf("read AGENTS.md.tmpl: %w", err)
-	}
-	tmpl, err := template.New("agents").Parse(string(raw))
-	if err != nil {
-		return nil, err
-	}
-	var buf bytes.Buffer
-	err = tmpl.Execute(&buf, map[string]string{
-		"DisplayName":    displayName,
-		"Genre":          genre,
-		"HarnessVersion": harnessVersion,
-		"BuildMode":      buildMode,
-	})
-	return buf.Bytes(), err
 }
 
 func initLocalGitRepo(dir, coreVersion string) error {

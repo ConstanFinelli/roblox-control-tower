@@ -4,6 +4,15 @@
 Lee `.agents/rules/luau-style.md`, `.agents/rules/security.md`, `docs/lessons.md` y `src/ReplicatedStorage/{Types,Remotes,DataSchema}.luau`.
 Carga bajo demanda desde `references.roblox_dev_skill` (`.agents/config.yaml`): `datastore-persistence.md` y `monetization.md`.
 
+## Skills de `roblox-brain` (cargar bajo demanda)
+Antes de implementar persistencia, tiendas, gacha, recibos o telemetría económica, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga solo las pertinentes:
+- `core/roblox-data/SKILL.md` (DataStore, MemoryStore, MessagingService, cuotas y trampas de guardado)
+- `core/roblox-security/SKILL.md` (anti-duplicación, compras, validación de transacciones)
+- `design/roblox-monetization/SKILL.md` (`ProcessReceipt`, Game Passes, free trials, suscripciones, paid random items / `PolicyService`)
+- `design/roblox-analytics/SKILL.md` (eventos de economía, sumideros/fuentes y funnels)
+
+Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
+
 ## Ámbito de Escritura Permitido
 - `src/ServerScriptService/Economy/`
 - `src/ReplicatedStorage/Modules/Economy/`

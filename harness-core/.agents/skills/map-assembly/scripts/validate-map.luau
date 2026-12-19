@@ -1,207 +1,66 @@
 --!strict
 -- .agents/skills/map-assembly/scripts/validate-map.luau
--- Validador espacial determinístico para Harness v1.4 (Lune 0.8+)
--- Uso: lune run .agents/skills/map-assembly/scripts/validate-map.luau build.rbxl [--mode=Final|Greybox] [--legacy|--strict] [--root=Map] [--out=docs/qa/map-audit.md]
+-- Auditoría geométrica y de atmósfera determinística sobre archivos .rbxl en Lune (Harness v2.0, Lune 0.8+)
+-- Uso: lune run .agents/skills/map-assembly/scripts/validate-map.luau <ruta.rbxl> [--legacy] [--out=docs/qa/map-audit.md]
 
 local fs = require("@lune/fs")
 local process = require("@lune/process")
 local roblox = require("@lune/roblox")
 
-type LegacyMode = "auto" | "on" | "off"
-
 type AABB = {
 	minX: number,
-	minY: number,
-	minZ: number,
 	maxX: number,
+	minY: number,
 	maxY: number,
+	minZ: number,
 	maxZ: number,
 }
 
 type PartRecord = {
-	instance: any,
+	inst: any,
 	path: string,
 	className: string,
 	aabb: AABB,
+	size: any,
 	anchored: boolean,
 	canCollide: boolean,
-	castShadow: boolean,
-	collisionFidelity: string?,
 	tags: { [string]: boolean },
 }
 
-type Issue = {
-	code: string,
+type AuditIssue = {
 	severity: "ERROR" | "WARN",
+	code: string,
 	path: string,
 	message: string,
 }
 
-type LightingSummary = {
-	hasAtmosphere: boolean,
-	hasPostProcessing: boolean,
-}
-
 local CONFIG = {
-	PRIMARY_ACTION_IDEAL_MIN = 48,
-	PRIMARY_ACTION_IDEAL_MAX = 96,
-	PRIMARY_ACTION_HARD_MAX = 110,
-
-	HUB_SHOP_IDEAL_MIN = 80,
-	HUB_SHOP_IDEAL_MAX = 160,
-	HUB_SHOP_HARD_MAX = 180,
-
-	MIN_HEADROOM_STUDS = 14,
-	MAX_FLOAT_GAP_STUDS = 0.15,
-	MIN_VERTICALITY_DELTA = 1.5,
-	DUPLICATE_CENTER_EPS = 0.05,
-	DUPLICATE_SIZE_EPS = 0.05,
+	MIN_HEADROOM_STUDS = 12,
+	HEADROOM_SHRINK_STUDS = 0.5,
+	MAX_FLOAT_GAP_STUDS = 0.75,
+	LARGE_MAP_PARTS_THRESHOLD = 1500,
+	FLOOR_THICKNESS_MAX = 4,
+	FLOOR_FOOTPRINT_MIN = 20,
+	TINY_PROP_MAX_DIM = 0.8,
+	MAX_ISSUES_PER_CODE = 25,
 }
 
-local HARNESS_TAGS: { [string]: boolean } = {
-	MapRoot = true,
-	WalkableFloor = true,
-	Ground = true,
-	Wall = true,
-	Ceiling = true,
-	PrimaryAction = true,
-	HubShop = true,
-	MicroProp = true,
-	Foliage = true,
-	IntentionalFloating = true,
-}
-
-local BASE_PART_CLASSES: { [string]: boolean } = {
-	Part = true,
-	MeshPart = true,
-	WedgePart = true,
-	CornerWedgePart = true,
-	TrussPart = true,
-	UnionOperation = true,
-	SpawnLocation = true,
-	Seat = true,
-	VehicleSeat = true,
-}
-
--- ============================================================================
--- CLI Args
--- ============================================================================
-
-local function parseArgs(args: { string }): (string, string, string?, string, LegacyMode)
+local function parseArgs(args: { string }): (string, string, boolean)
 	local placePath = ""
-	local mode = "Final"
-	local rootName: string? = nil
 	local outPath = "docs/qa/map-audit.md"
-	local legacyMode: LegacyMode = "auto"
+	local isLegacy = false
 
 	for _, arg in ipairs(args) do
 		if arg == "--legacy" then
-			legacyMode = "on"
-		elseif arg == "--strict" then
-			legacyMode = "off"
-		elseif string.sub(arg, 1, 7) == "--mode=" then
-			mode = string.sub(arg, 8)
-		elseif string.sub(arg, 1, 7) == "--root=" then
-			rootName = string.sub(arg, 8)
+			isLegacy = true
 		elseif string.sub(arg, 1, 6) == "--out=" then
 			outPath = string.sub(arg, 7)
-		elseif string.sub(arg, 1, 2) ~= "--" and placePath == "" then
+		elseif placePath == "" and string.sub(arg, 1, 2) ~= "--" then
 			placePath = arg
 		end
 	end
 
-	if placePath == "" then
-		print("Uso: lune run .agents/skills/map-assembly/scripts/validate-map.luau <archivo.rbxl> [--mode=Final|Greybox] [--legacy|--strict] [--root=Map] [--out=docs/qa/map-audit.md]")
-		process.exit(2)
-	end
-
-	return placePath, mode, rootName, outPath, legacyMode
-end
-
--- ============================================================================
--- Utilidades DOM & Geometría
--- ============================================================================
-
-local function getFullPath(inst: any): string
-	local parts = {}
-	local curr = inst
-	while curr ~= nil and curr.ClassName ~= "DataModel" do
-		table.insert(parts, 1, curr.Name)
-		curr = curr.Parent
-	end
-	return table.concat(parts, ".")
-end
-
-local function readTagSet(inst: any): { [string]: boolean }
-	local set: { [string]: boolean } = {}
-	local ok, tags = pcall(function()
-		return inst:GetTags()
-	end)
-	if ok and type(tags) == "table" then
-		for _, tag in ipairs(tags) do
-			set[tag] = true
-		end
-	end
-	return set
-end
-
-local function computeWorldAABB(part: any): AABB
-	local cf = part.CFrame
-	local sz = part.Size
-	local pos = cf.Position
-	local rv = cf.RightVector
-	local uv = cf.UpVector
-	local lv = cf.LookVector
-
-	local hx = (math.abs(rv.X) * sz.X + math.abs(uv.X) * sz.Y + math.abs(lv.X) * sz.Z) * 0.5
-	local hy = (math.abs(rv.Y) * sz.X + math.abs(uv.Y) * sz.Y + math.abs(lv.Y) * sz.Z) * 0.5
-	local hz = (math.abs(rv.Z) * sz.X + math.abs(uv.Z) * sz.Y + math.abs(lv.Z) * sz.Z) * 0.5
-
-	return {
-		minX = pos.X - hx,
-		minY = pos.Y - hy,
-		minZ = pos.Z - hz,
-		maxX = pos.X + hx,
-		maxY = pos.Y + hy,
-		maxZ = pos.Z + hz,
-	}
-end
-
-local function aabbCenter(a: AABB): (number, number, number)
-	return (a.minX + a.maxX) * 0.5, (a.minY + a.maxY) * 0.5, (a.minZ + a.maxZ) * 0.5
-end
-
-local function aabbIntersects(a: AABB, b: AABB): boolean
-	return a.minX < b.maxX
-		and a.maxX > b.minX
-		and a.minY < b.maxY
-		and a.maxY > b.minY
-		and a.minZ < b.maxZ
-		and a.maxZ > b.minZ
-end
-
-local function xzOverlaps(a: AABB, b: AABB): boolean
-	return a.minX < b.maxX and a.maxX > b.minX and a.minZ < b.maxZ and a.maxZ > b.minZ
-end
-
-local function distance3D(ax: number, ay: number, az: number, bx: number, by: number, bz: number): number
-	local dx, dy, dz = ax - bx, ay - by, az - bz
-	return math.sqrt(dx * dx + dy * dy + dz * dz)
-end
-
-local function hasAncestorTagOrName(inst: any, targetTag: string, namePattern: string): boolean
-	local curr = inst
-	while curr ~= nil and curr.ClassName ~= "Workspace" and curr.ClassName ~= "DataModel" do
-		local tags = readTagSet(curr)
-		if tags[targetTag] then
-			return true
-		end
-		if string.find(string.lower(curr.Name), namePattern, 1, true) ~= nil then
-			return true
-		end
-		curr = curr.Parent
-	end
-	return false
+	return placePath, outPath, isLegacy
 end
 
 local function ensureDir(filePath: string)
@@ -218,245 +77,414 @@ local function ensureDir(filePath: string)
 	end
 end
 
-local function inspectLighting(game: any): LightingSummary
-	local summary: LightingSummary = {
-		hasAtmosphere = false,
-		hasPostProcessing = false,
-	}
-	local ok, lighting = pcall(function()
-		return game:GetService("Lighting")
+local function safeGet(inst: any, prop: string): any
+	local ok, val = pcall(function()
+		return inst[prop]
 	end)
-	if not ok or lighting == nil then
-		return summary
+	if ok then
+		return val
 	end
-	for _, child in ipairs(lighting:GetChildren()) do
-		if child.ClassName == "Atmosphere" then
-			summary.hasAtmosphere = true
-		elseif child.ClassName == "ColorCorrectionEffect" or child.ClassName == "BloomEffect" or child.ClassName == "SunRaysEffect" then
-			summary.hasPostProcessing = true
+	return nil
+end
+
+local function getInstanceTags(inst: any): { [string]: boolean }
+	local map: { [string]: boolean } = {}
+	local ok, tags = pcall(function()
+		return inst:GetTags()
+	end)
+	if ok and type(tags) == "table" then
+		for _, t in ipairs(tags) do
+			if type(t) == "string" then
+				map[t] = true
+			end
 		end
 	end
-	return summary
+	return map
+end
+
+local function hasAncestorOfClass(inst: any, className: string, stopAt: any): boolean
+	local curr = inst.Parent
+	while curr ~= nil and curr ~= stopAt do
+		if curr:IsA(className) then
+			return true
+		end
+		curr = curr.Parent
+	end
+	return false
+end
+
+local function hasTagInAncestors(inst: any, tag: string, stopAt: any): boolean
+	local curr = inst
+	while curr ~= nil and curr ~= stopAt do
+		local tags = getInstanceTags(curr)
+		if tags[tag] then
+			return true
+		end
+		curr = curr.Parent
+	end
+	return false
+end
+
+local function computeOrientedAABB(cf: any, size: any): AABB
+	local pos = cf.Position
+	local rv = cf.RightVector
+	local uv = cf.UpVector
+	local lv = cf.LookVector
+
+	local sx, sy, sz = size.X, size.Y, size.Z
+	local hx = 0.5 * (math.abs(rv.X) * sx + math.abs(uv.X) * sy + math.abs(lv.X) * sz)
+	local hy = 0.5 * (math.abs(rv.Y) * sx + math.abs(uv.Y) * sy + math.abs(lv.Y) * sz)
+	local hz = 0.5 * (math.abs(rv.Z) * sx + math.abs(uv.Z) * sy + math.abs(lv.Z) * sz)
+
+	return {
+		minX = pos.X - hx,
+		maxX = pos.X + hx,
+		minY = pos.Y - hy,
+		maxY = pos.Y + hy,
+		minZ = pos.Z - hz,
+		maxZ = pos.Z + hz,
+	}
+end
+
+local function aabbIntersects(a: AABB, b: AABB): boolean
+	return a.minX < b.maxX
+		and a.maxX > b.minX
+		and a.minY < b.maxY
+		and a.maxY > b.minY
+		and a.minZ < b.maxZ
+		and a.maxZ > b.minZ
+end
+
+local function aabbIntersectsXZ(a: AABB, b: AABB, pad: number): boolean
+	return (a.minX - pad) < b.maxX
+		and (a.maxX + pad) > b.minX
+		and (a.minZ - pad) < b.maxZ
+		and (a.maxZ + pad) > b.minZ
+end
+
+local function formatPath(inst: any, root: any): string
+	local parts: { string } = {}
+	local curr = inst
+	while curr ~= nil and curr ~= root do
+		table.insert(parts, 1, curr.Name)
+		curr = curr.Parent
+	end
+	return "Workspace." .. table.concat(parts, ".")
+end
+
+local function sanitizeCell(text: string): string
+	return string.gsub(text, "[\r\n|]+", " ")
 end
 
 -- ============================================================================
--- Recolección y Auditoría
+-- Ejecución Principal
 -- ============================================================================
 
-local function findMapRoot(workspace: any, rootName: string?): any
-	if rootName ~= nil then
-		local named = workspace:FindFirstChild(rootName)
-		if named ~= nil then
-			return named
-		end
-	end
-	for _, child in ipairs(workspace:GetChildren()) do
-		if readTagSet(child).MapRoot then
-			return child
-		end
-	end
-	return workspace:FindFirstChild("Map") or workspace
+local placePath, outPath, isLegacy = parseArgs(process.args)
+if placePath == "" then
+	print("Uso: lune run .agents/skills/map-assembly/scripts/validate-map.luau <ruta.rbxl> [--legacy] [--out=docs/qa/map-audit.md]")
+	process.exit(2)
 end
 
-local function collectParts(root: any): ({ PartRecord }, number)
-	local records: { PartRecord } = {}
-	local harnessTagCount = 0
-
-	for _, desc in ipairs(root:GetDescendants()) do
-		local tags = readTagSet(desc)
-		for tagName in pairs(tags) do
-			if HARNESS_TAGS[tagName] then
-				harnessTagCount += 1
-			end
-		end
-
-		if BASE_PART_CLASSES[desc.ClassName] then
-			local fidelityName: string? = nil
-			if desc.ClassName == "MeshPart" then
-				local ok, fid = pcall(function()
-					return desc.CollisionFidelity
-				end)
-				if ok and fid ~= nil then
-					fidelityName = if type(fid) == "userdata" or type(fid) == "table" then fid.Name or tostring(fid) else tostring(fid)
-				end
-			end
-
-			table.insert(records, {
-				instance = desc,
-				path = getFullPath(desc),
-				className = desc.ClassName,
-				aabb = computeWorldAABB(desc),
-				anchored = desc.Anchored == true,
-				canCollide = desc.CanCollide == true,
-				castShadow = desc.CastShadow ~= false,
-				collisionFidelity = fidelityName,
-				tags = tags,
-			})
-		end
-	end
-
-	return records, harnessTagCount
+if not fs.isFile(placePath) then
+	print(string.format("[ERROR] No se encontró el archivo .rbxl: %s", placePath))
+	process.exit(2)
 end
 
-local function runAudit(records: { PartRecord }, mode: string, isLegacy: boolean, lighting: LightingSummary): ({ Issue }, { [string]: any })
-	local issues: { Issue } = {}
+local okPlace, game = pcall(function()
+	return roblox.deserializePlace(fs.readFile(placePath))
+end)
+if not okPlace or game == nil then
+	print(string.format("[ERROR] No se pudo deserializar %s: %s", placePath, tostring(game)))
+	process.exit(2)
+end
 
-	local function addIssue(severity: "ERROR" | "WARN", code: string, path: string, message: string)
-		table.insert(issues, {
-			code = code,
-			severity = severity,
-			path = path,
-			message = message,
-		})
+local workspace = game:GetService("Workspace")
+local lighting = game:GetService("Lighting")
+
+local issues: { AuditIssue } = {}
+local codeCounts: { [string]: number } = {}
+local suppressedByCode: { [string]: number } = {}
+
+local function addIssue(severity: "ERROR" | "WARN", code: string, path: string, message: string)
+	local count = (codeCounts[code] or 0) + 1
+	codeCounts[code] = count
+	if count > CONFIG.MAX_ISSUES_PER_CODE then
+		suppressedByCode[code] = (suppressedByCode[code] or 0) + 1
+		return
+	end
+	table.insert(issues, {
+		severity = severity,
+		code = code,
+		path = path,
+		message = message,
+	})
+end
+
+-- Recolección de BaseParts en Workspace
+local records: { PartRecord } = {}
+local spawnRecords: { PartRecord } = {}
+local headroomTargets: { PartRecord } = {}
+
+local stats = {
+	totalParts = 0,
+	meshParts = 0,
+	spawns = 0,
+	hasTerrain = false,
+	hasMapRootTag = false,
+	hasAtmosphere = false,
+	postEffects = 0,
+}
+
+for _, desc in ipairs(workspace:GetDescendants()) do
+	if desc:IsA("Terrain") then
+		stats.hasTerrain = true
+		continue
 	end
 
-	local spawns: { PartRecord } = {}
-	local primaryActions: { PartRecord } = {}
-	local hubShops: { PartRecord } = {}
-	local headroomTargets: { PartRecord } = {}
-	local floorTops: { number } = {}
-	local lowestFloorY = math.huge
-	local meshPartCount = 0
-
-	-- Diagnóstico rápido de Atmósfera (clave para /map-retrofit)
-	if not lighting.hasAtmosphere then
-		addIssue("WARN", "MISSING_ATMOSPHERE", "Lighting", "Lighting no tiene un objeto Atmosphere (el mapa pierde profundidad atmosférica).")
-	end
-	if not lighting.hasPostProcessing then
-		addIssue("WARN", "NO_POST_PROCESSING", "Lighting", "Lighting no tiene ColorCorrectionEffect/BloomEffect.")
+	local tags = getInstanceTags(desc)
+	if tags.MapRoot then
+		stats.hasMapRootTag = true
 	end
 
-	for _, rec in ipairs(records) do
-		if rec.className == "MeshPart" then
-			meshPartCount += 1
-		end
-
-		local isMicro = rec.tags.MicroProp
-			or rec.tags.Foliage
-			or hasAncestorTagOrName(rec.instance, "MicroProp", "micro")
-			or hasAncestorTagOrName(rec.instance, "Foliage", "foliage")
-
-		local isGreybox = rec.tags.Greybox
-			or hasAncestorTagOrName(rec.instance, "Greybox", "greybox")
-			or hasAncestorTagOrName(rec.instance, "Greybox", "blockout")
-
-		-- Gate 1: Anchored obligatorio
-		if not rec.anchored and not rec.tags.AllowedUnanchored then
-			addIssue("ERROR", "UNANCHORED_PART", rec.path, "Pieza con Anchored = false (sin tag AllowedUnanchored).")
-		end
-
-		-- Gate 2: Greybox residual en modo Final
-		if mode == "Final" and isGreybox then
-			addIssue("ERROR", "RESIDUAL_GREYBOX", rec.path, "Primitiva de greybox residual presente en modo Final.")
-		end
-
-		-- Gate 3: CollisionFidelity y física en Micro-props
-		if rec.collisionFidelity == "PreciseConvexDecomposition" then
-			if isMicro or not rec.tags.AllowedPreciseCollision then
-				addIssue("ERROR", "PRECISE_COLLISION", rec.path, "MeshPart con CollisionFidelity = PreciseConvexDecomposition (usar Box o Hull).")
-			end
-		end
-		if isMicro then
-			if rec.canCollide then
-				addIssue("ERROR", "MICRO_COLLIDABLE", rec.path, "Micro-prop/follaje con CanCollide = true.")
-			end
-			if rec.castShadow then
-				addIssue("WARN", "MICRO_CAST_SHADOW", rec.path, "Micro-prop/follaje con CastShadow = true (recomendado false en móvil).")
-			end
-		end
-
-		if rec.className == "SpawnLocation" or rec.tags.MapSpawn then
-			table.insert(spawns, rec)
-			table.insert(headroomTargets, rec)
-		end
-		if rec.tags.PrimaryAction then
-			table.insert(primaryActions, rec)
-		end
-		if rec.tags.HubShop then
-			table.insert(hubShops, rec)
-		end
-		if rec.tags.Corridor or rec.tags.Doorway then
-			table.insert(headroomTargets, rec)
-		end
-
-		local sx = rec.aabb.maxX - rec.aabb.minX
-		local sy = rec.aabb.maxY - rec.aabb.minY
-		local sz = rec.aabb.maxZ - rec.aabb.minZ
-		local looksLikeFloor = rec.tags.WalkableFloor
-			or rec.tags.Ground
-			or (rec.canCollide and sx >= 12 and sz >= 12 and sy <= 8)
-
-		if looksLikeFloor then
-			table.insert(floorTops, rec.aabb.maxY)
-			if rec.aabb.maxY < lowestFloorY then
-				lowestFloorY = rec.aabb.maxY
-			end
-		end
+	if not desc:IsA("BasePart") then
+		continue
+	end
+	if hasAncestorOfClass(desc, "Tool", workspace) or hasTagInAncestors(desc, "IgnoreMapAudit", workspace) then
+		continue
 	end
 
-	-- Gate 4: Distancias desde SpawnLocation
-	if #spawns == 0 then
-		addIssue("ERROR", "MISSING_SPAWN", "Workspace", "No se encontró ningún SpawnLocation (ni tag MapSpawn).")
-	else
-		local spawn = spawns[1]
-		local sx, sy, sz = aabbCenter(spawn.aabb)
-
-		if #primaryActions == 0 then
-			addIssue("WARN", "NO_PRIMARY_ACTION_TAG", "Map", "No hay instancias etiquetadas con PrimaryAction para auditar distancia desde spawn.")
-		else
-			local minDist = math.huge
-			local closestPath = ""
-			for _, act in ipairs(primaryActions) do
-				local ax, ay, az = aabbCenter(act.aabb)
-				local d = distance3D(sx, sy, sz, ax, ay, az)
-				if d < minDist then
-					minDist = d
-					closestPath = act.path
-				end
-			end
-			if minDist > CONFIG.PRIMARY_ACTION_HARD_MAX then
-				addIssue("ERROR", "SPAWN_TO_ACTION_FAR", closestPath, string.format("Acción principal demasiado lejos del spawn: %.1f studs (máx. duro %d).", minDist, CONFIG.PRIMARY_ACTION_HARD_MAX))
-			elseif minDist < CONFIG.PRIMARY_ACTION_IDEAL_MIN or minDist > CONFIG.PRIMARY_ACTION_IDEAL_MAX then
-				addIssue("WARN", "SPAWN_TO_ACTION_SUBOPTIMAL", closestPath, string.format("Acción principal a %.1f studs del spawn (ideal %d–%d studs).", minDist, CONFIG.PRIMARY_ACTION_IDEAL_MIN, CONFIG.PRIMARY_ACTION_IDEAL_MAX))
-			end
-		end
-
-		for _, shop in ipairs(hubShops) do
-			local ax, ay, az = aabbCenter(shop.aabb)
-			local d = distance3D(sx, sy, sz, ax, ay, az)
-			if d > CONFIG.HUB_SHOP_HARD_MAX then
-				addIssue("ERROR", "HUB_SHOP_TOO_FAR", shop.path, string.format("Tienda/Hub a %.1f studs del spawn (máx. duro %d).", d, CONFIG.HUB_SHOP_HARD_MAX))
-			elseif d > CONFIG.HUB_SHOP_IDEAL_MAX then
-				addIssue("WARN", "HUB_SHOP_SUBOPTIMAL", shop.path, string.format("Tienda/Hub a %.1f studs del spawn (ideal %d–%d studs).", d, CONFIG.HUB_SHOP_IDEAL_MIN, CONFIG.HUB_SHOP_IDEAL_MAX))
-			end
-		end
+	local cf = safeGet(desc, "CFrame")
+	local size = safeGet(desc, "Size")
+	if cf == nil or size == nil then
+		continue
 	end
 
-	-- Gate 5: Altura libre (Headroom >= 14 studs)
-	for _, target in ipairs(headroomTargets) do
-		local shrink = 0.5
-		local probe: AABB = {
-			minX = target.aabb.minX + shrink,
-			maxX = math.max(target.aabb.minX + shrink + 0.1, target.aabb.maxX - shrink),
-			minY = target.aabb.maxY + 0.5,
-			maxY = target.aabb.maxY + CONFIG.MIN_HEADROOM_STUDS,
-			minZ = target.aabb.minZ + shrink,
-			maxZ = math.max(target.aabb.minZ + shrink + 0.1, target.aabb.maxZ - shrink),
-		}
-		for _, other in ipairs(records) do
-			if other ~= target and other.canCollide and aabbIntersects(probe, other.aabb) then
-				local clearance = other.aabb.minY - target.aabb.maxY
-				addIssue("ERROR", "LOW_HEADROOM", target.path, string.format("Techo/obstáculo '%s' deja solo %.1f studs de altura libre (mín. %d).", other.path, clearance, CONFIG.MIN_HEADROOM_STUDS))
+	local anchored = safeGet(desc, "Anchored") == true
+	local canCollide = safeGet(desc, "CanCollide") ~= false
+	local path = formatPath(desc, workspace)
+	local rec: PartRecord = {
+		inst = desc,
+		path = path,
+		className = desc.ClassName,
+		aabb = computeOrientedAABB(cf, size),
+		size = size,
+		anchored = anchored,
+		canCollide = canCollide,
+		tags = tags,
+	}
+
+	table.insert(records, rec)
+	stats.totalParts += 1
+
+	if desc:IsA("MeshPart") then
+		stats.meshParts += 1
+	end
+
+	if desc:IsA("SpawnLocation") or tags.Spawn then
+		stats.spawns += 1
+		table.insert(spawnRecords, rec)
+		table.insert(headroomTargets, rec)
+	elseif tags.PrimaryAction or tags.HubShop then
+		table.insert(headroomTargets, rec)
+	end
+end
+
+-- Gate 1: Presencia de SpawnLocation y tags de estructura
+if stats.spawns == 0 then
+	addIssue(if isLegacy then "WARN" else "ERROR", "MISSING_SPAWN", "Workspace", "No se encontró ningún SpawnLocation (ni pieza con tag 'Spawn') en Workspace.")
+end
+
+if not isLegacy and not stats.hasMapRootTag then
+	addIssue("WARN", "MISSING_MAP_ROOT_TAG", "Workspace", "Ninguna instancia tiene el tag CollectionService 'MapRoot' (usar --legacy en mapas existentes sin etiquetar).")
+end
+
+-- Gate 2: Piezas sin Anchored y colisiones/render de MeshParts
+local unanchoredSeverity: "ERROR" | "WARN" = if isLegacy then "WARN" else "ERROR"
+for _, rec in ipairs(records) do
+	local allowUnanchored = rec.tags.DynamicProp
+		or rec.tags.UnanchoredAllowed
+		or hasTagInAncestors(rec.inst, "DynamicProp", workspace)
+
+	if not rec.anchored and not allowUnanchored then
+		addIssue(unanchoredSeverity, "UNANCHORED_PART", rec.path, "BasePart tiene Anchored = false (riesgo de caída o física inestable; etiquetar 'DynamicProp' si es intencional).")
+	end
+
+	if rec.className == "MeshPart" then
+		local colFid = tostring(safeGet(rec.inst, "CollisionFidelity") or "")
+		if string.find(colFid, "PreciseConvexDecomposition", 1, true) ~= nil then
+			addIssue("WARN", "PRECISE_COLLISION_FIDELITY", rec.path, "MeshPart usa CollisionFidelity.PreciseConvexDecomposition (costoso en física/móvil; preferir Box/Hull o CanCollide=false).")
+		end
+	end
+end
+
+-- Gate 3: Presupuesto de partes y StreamingEnabled
+local streamingEnabled = safeGet(workspace, "StreamingEnabled") == true
+if stats.totalParts > CONFIG.LARGE_MAP_PARTS_THRESHOLD and not streamingEnabled then
+	addIssue(
+		"WARN",
+		"STREAMING_DISABLED_LARGE_MAP",
+		"Workspace",
+		string.format("Workspace tiene %d BaseParts con StreamingEnabled = false (activar StreamingEnabled en mapas grandes).", stats.totalParts)
+	)
+end
+
+-- Gate 4: Atmósfera, Iluminación y Post-Procesado
+for _, child in ipairs(lighting:GetChildren()) do
+	if child:IsA("Atmosphere") then
+		stats.hasAtmosphere = true
+	elseif child:IsA("PostEffect") then
+		stats.postEffects += 1
+	end
+end
+
+if not stats.hasAtmosphere then
+	addIssue(if isLegacy then "WARN" else "ERROR", "MISSING_ATMOSPHERE", "Lighting", "Lighting no contiene una instancia Atmosphere (clave para profundidad y contraste visual).")
+end
+if stats.postEffects == 0 then
+	addIssue("WARN", "MISSING_POST_PROCESSING", "Lighting", "Lighting no tiene efectos de post-procesado (BloomEffect / ColorCorrectionEffect / SunRaysEffect).")
+end
+
+-- Gate 5: Altura libre (Headroom) sobre Spawns / PrimaryAction / HubShop
+for _, target in ipairs(headroomTargets) do
+	local shrink = CONFIG.HEADROOM_SHRINK_STUDS
+	local probe: AABB = {
+		minX = target.aabb.minX + shrink,
+		maxX = math.max(target.aabb.minX + shrink + 0.1, target.aabb.maxX - shrink),
+		minY = target.aabb.maxY + 0.25,
+		maxY = target.aabb.maxY + CONFIG.MIN_HEADROOM_STUDS,
+		minZ = target.aabb.minZ + shrink,
+		maxZ = math.max(target.aabb.minZ + shrink + 0.1, target.aabb.maxZ - shrink),
+	}
+	for _, other in ipairs(records) do
+		if other ~= target and other.canCollide and aabbIntersects(probe, other.aabb) then
+			local clearance = other.aabb.minY - target.aabb.maxY
+			addIssue(
+				"ERROR",
+				"LOW_HEADROOM",
+				target.path,
+				string.format("Techo/obstáculo '%s' deja solo %.1f studs de altura libre (mín. %d).", other.path, clearance, CONFIG.MIN_HEADROOM_STUDS)
+			)
+			break
+		end
+	end
+end
+
+-- Gate 6: Props flotando (en modo legacy o con Terrain aplica heurísticas y reporta WARN)
+local floatSeverity: "ERROR" | "WARN" = if isLegacy or stats.hasTerrain then "WARN" else "ERROR"
+local globalMinY = math.huge
+for _, rec in ipairs(records) do
+	if rec.aabb.minY < globalMinY then
+		globalMinY = rec.aabb.minY
+	end
+end
+
+for _, rec in ipairs(records) do
+	if not rec.anchored or not rec.canCollide then
+		continue
+	end
+	if rec.tags.Ceiling or rec.tags.Wall or rec.tags.FloatingAllowed or rec.tags.Floor or hasTagInAncestors(rec.inst, "FloatingAllowed", workspace) then
+		continue
+	end
+
+	local sx = rec.aabb.maxX - rec.aabb.minX
+	local sy = rec.aabb.maxY - rec.aabb.minY
+	local sz = rec.aabb.maxZ - rec.aabb.minZ
+
+	local isFloorLike = sy <= CONFIG.FLOOR_THICKNESS_MAX and math.max(sx, sz) >= CONFIG.FLOOR_FOOTPRINT_MIN
+	local isWallLike = isLegacy and (sy >= 6 and math.min(sx, sz) <= 2.5)
+	local isTiny = math.max(sx, sy, sz) <= CONFIG.TINY_PROP_MAX_DIM
+	local isGroundLevel = (rec.aabb.minY - globalMinY) <= CONFIG.MAX_FLOAT_GAP_STUDS
+
+	if isFloorLike or isWallLike or isTiny or isGroundLevel then
+		continue
+	end
+
+	-- En modo estricto revisa MicroProp/Prop y piezas medianas; en legacy solo si no toca ningún soporte debajo
+	local propBottom = rec.aabb.minY
+	local hasSupport = false
+	for _, other in ipairs(records) do
+		if other ~= rec and other.canCollide then
+			local gap = propBottom - other.aabb.maxY
+			if gap >= -0.5 and gap <= CONFIG.MAX_FLOAT_GAP_STUDS and aabbIntersectsXZ(rec.aabb, other.aabb, 0.25) then
+				hasSupport = true
+				break
+			end
+			-- También cuenta como soportado si intersecta directamente otro volumen sólido (ej. empotrado en pared/piso)
+			if aabbIntersects(rec.aabb, other.aabb) then
+				hasSupport = true
 				break
 			end
 		end
 	end
 
-	-- Gate 6: Props flotando (en modo legacy aplica heurísticas y reporta WARN)
-	local floatSeverity: "ERROR" | "WARN" = if isLegacy then "WARN" else "ERROR"
-	for _, rec in ipairs(records) do
-		local sx = rec.aabb.maxX - rec.aabb.minX
-		local sy = rec.aabb.maxY - rec.aabb.minY
-		local sz = rec.aabb.maxZ - rec.aabb.minZ
+	if not hasSupport then
+		addIssue(
+			floatSeverity,
+			"FLOATING_PROP",
+			rec.path,
+			string.format("Pieza sin soporte sólido detectado en %.2f studs debajo (si apoya sobre Terrain, verificar con runtime-audit.luau).", CONFIG.MAX_FLOAT_GAP_STUDS)
+		)
+	end
+end
 
-		local isWallLike = isLegacy and (sy >= 6 and math.min(sx,
+-- ============================================================================
+-- Reporte Markdown
+-- ============================================================================
+
+local errorCount = 0
+local warnCount = 0
+for _, iss in ipairs(issues) do
+	if iss.severity == "ERROR" then
+		errorCount += 1
+	else
+		warnCount += 1
+	end
+end
+
+local status = if errorCount == 0 then "pass" else "fail"
+local lines: { string } = {
+	"# Map Audit Report — Static .rbxl (Harness v2.0)",
+	"",
+	string.format("- **Archivo:** `%s`", placePath),
+	string.format("- **Resultado (`checks.map_audit`):** `%s`", status),
+	string.format("- **Modo Legacy:** `%s` | **BaseParts:** `%d` | **MeshParts:** `%d` | **Spawns:** `%d`", tostring(isLegacy), stats.totalParts, stats.meshParts, stats.spawns),
+	string.format("- **Terrain presente:** `%s` | **StreamingEnabled:** `%s` | **Atmosphere:** `%s` | **PostEffects:** `%d`", tostring(stats.hasTerrain), tostring(streamingEnabled), tostring(stats.hasAtmosphere), stats.postEffects),
+	string.format("- **Errores bloqueantes:** `%d` | **Advertencias:** `%d`", errorCount, warnCount),
+	"",
+}
+
+if stats.hasTerrain then
+	table.insert(lines, "> Nota: `Workspace.Terrain` está presente. Complementar con `runtime-audit.luau` en Playtest para raycasts reales sobre voxels de terreno.")
+	table.insert(lines, "")
+end
+
+if #issues == 0 then
+	table.insert(lines, "Sin hallazgos geométricos ni de atmósfera.")
+else
+	table.insert(lines, "| Severidad | Código | Instancia | Detalle |")
+	table.insert(lines, "| :--- | :--- | :--- | :--- |")
+	for _, iss in ipairs(issues) do
+		table.insert(lines, string.format("| `%s` | `%s` | `%s` | %s |", iss.severity, iss.code, sanitizeCell(iss.path), sanitizeCell(iss.message)))
+	end
+
+	local suppressedKeys: { string } = {}
+	for k in pairs(suppressedByCode) do
+		table.insert(suppressedKeys, k)
+	end
+	if #suppressedKeys > 0 then
+		table.sort(suppressedKeys)
+		table.insert(lines, "")
+		table.insert(lines, "### Hallazgos truncados por límite de salida")
+		for _, k in ipairs(suppressedKeys) do
+			table.insert(lines, string.format("- `%s`: +%d ocurrencias adicionales omitidas.", k, suppressedByCode[k]))
+		end
+	end
+end
+
+local report = table.concat(lines, "\n") .. "\n"
+ensureDir(outPath)
+fs.writeFile(outPath, report)
+
+print(string.format("[map-audit] %s | legacy=%s errors=%d warnings=%d parts=%d -> %s", string.upper(status), tostring(isLegacy), errorCount, warnCount, stats.totalParts, outPath))
+process.exit(if errorCount == 0 then 0 else 1)

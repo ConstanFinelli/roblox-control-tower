@@ -25,13 +25,15 @@ func main() {
 	if loaded := envloader.LoadDotEnv(".env", "../.env"); loaded != "" {
 		log.Printf("[env] loaded variables from %s", loaded)
 	}
+
+	baseDir := detectRepoBaseDir()
 	homeDir, _ := os.UserHomeDir()
 	defaultRoot := envOrDefault("CONTROL_TOWER_ROOT", homeDir)
 	defaultPort := envOrDefault("CONTROL_TOWER_PORT", "8090")
-	defaultDB := envOrDefault("CONTROL_TOWER_DB", "./data/control_tower.db")
-	defaultStatic := envOrDefault("CONTROL_TOWER_STATIC", "./frontend/dist")
-	defaultCore := envOrDefault("CONTROL_TOWER_HARNESS_CORE", "./harness-core")
-	defaultCI := envOrDefault("CONTROL_TOWER_CI_TEMPLATES", "./ci-templates")
+	defaultDB := envOrDefault("CONTROL_TOWER_DB", filepath.Join(baseDir, "data", "control_tower.db"))
+	defaultStatic := envOrDefault("CONTROL_TOWER_STATIC", filepath.Join(baseDir, "frontend", "dist"))
+	defaultCore := envOrDefault("CONTROL_TOWER_HARNESS_CORE", filepath.Join(baseDir, "harness-core"))
+	defaultCI := envOrDefault("CONTROL_TOWER_CI_TEMPLATES", filepath.Join(baseDir, "ci-templates"))
 
 	rootDir := flag.String("root", defaultRoot, "Root directory containing Roblox game repositories")
 	port := flag.String("port", defaultPort, "HTTP/WebSocket listen port")
@@ -45,10 +47,31 @@ func main() {
 	if err != nil {
 		log.Fatalf("invalid root directory: %v", err)
 	}
-	absCore, _ := filepath.Abs(*coreDir)
-	absCI, _ := filepath.Abs(*ciDir)
+	absDB, err := filepath.Abs(*dbPath)
+	if err != nil {
+		log.Fatalf("invalid db path: %v", err)
+	}
+	absCore, err := filepath.Abs(*coreDir)
+	if err != nil {
+		log.Fatalf("invalid harness-core directory: %v", err)
+	}
+	absCI, err := filepath.Abs(*ciDir)
+	if err != nil {
+		log.Fatalf("invalid ci-templates directory: %v", err)
+	}
+	resolvedStatic := *staticDir
+	if resolvedStatic != "" {
+		if absStatic, err := filepath.Abs(resolvedStatic); err == nil {
+			resolvedStatic = absStatic
+		}
+	}
 
-	store, err := db.Open(*dbPath)
+	if info, err := os.Stat(filepath.Join(absCore, ".agents")); err != nil || !info.IsDir() {
+		log.Printf("[WARN] harness-core inválido o incompleto en %s (falta .agents/)", absCore)
+	}
+	log.Printf("[config] root=%s | core=%s | db=%s", absRoot, absCore, absDB)
+
+	store, err := db.Open(absDB)
 	if err != nil {
 		log.Fatalf("failed to open sqlite db: %v", err)
 	}
@@ -121,7 +144,7 @@ func main() {
 		log.Fatalf("failed to create watcher: %v", err)
 	}
 
-	srv = api.NewServer(store, absRoot, *staticDir, absCore, absCI, scanAll)
+	srv = api.NewServer(store, absRoot, resolvedStatic, absCore, absCI, scanAll)
 
 	initialProjects, err := scanAll()
 	if err != nil {
@@ -155,6 +178,16 @@ func main() {
 	if err := httpServer.ListenAndServe(); err != nil && err != http.ErrServerClosed {
 		log.Fatalf("http server error: %v", err)
 	}
+}
+
+func detectRepoBaseDir() string {
+	if info, err := os.Stat("./harness-core"); err == nil && info.IsDir() {
+		return "."
+	}
+	if info, err := os.Stat("../harness-core"); err == nil && info.IsDir() {
+		return ".."
+	}
+	return "."
 }
 
 func envOrDefault(key, fallback string) string {

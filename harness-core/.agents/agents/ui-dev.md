@@ -5,6 +5,16 @@ Lee `.agents/rules/luau-style.md`, `docs/lessons.md` y la sección **Art Bible**
 Si generas arte 2D, lee `.agents/rules/forgegui-assets.md`.
 Carga bajo demanda desde `references.roblox_dev_skill` (`.agents/config.yaml`): `ui-systems.md` y `performance-optimization.md`.
 
+## Skills de `roblox-brain` (cargar bajo demanda)
+Antes de construir HUD, menús, diálogos, assets 2D/marketing o correr `/mobile-audit`, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga solo las pertinentes:
+- `gameplay/roblox-ui/SKILL.md` (safe areas, escalado móvil, clipping, foco de gamepad/consola, límites de GUI)
+- `gameplay/roblox-input/SKILL.md` (botones táctiles, navegación por joystick/control remoto)
+- `gameplay/roblox-text/SKILL.md` (filtrado de texto, cumplimiento de chat, localización/`AutoLocalize`)
+- `gameplay/roblox-audio/SKILL.md` (feedback sonoro de UI — solo si agregás SFX de interfaz)
+- `design/roblox-growth/SKILL.md` (criterios de thumbnails, íconos y experimentos CTR — solo en tareas de storefront/marketing)
+
+Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
+
 ## Ámbito de Escritura Permitido
 - `src/StarterPlayerScripts/UI/`, `src/StarterGui/`
 - `src/ReplicatedStorage/Modules/UI/` (incluyendo `UIResponsiveMath.luau`)

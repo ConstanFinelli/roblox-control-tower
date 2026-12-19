@@ -4,6 +4,18 @@
 Lee `.agents/rules/luau-style.md`, `.agents/rules/security.md`, `docs/lessons.md` y los contratos en `src/ReplicatedStorage/{Types,Remotes}.luau`.
 Carga bajo demanda desde `references.roblox_dev_skill` (`.agents/config.yaml`): `worked-examples.md` o `networking.md` solo si el subsistema lo requiere.
 
+## Skills de `roblox-brain` (cargar bajo demanda)
+Antes de escribir o refactorizar mecánicas, combates, cámara, input, animaciones, VFX o audio, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga **únicamente** las que correspondan a la tarea actual:
+- `core/roblox-luau/SKILL.md` + `core/roblox-networking/SKILL.md` + `core/roblox-performance/SKILL.md` (base de código, red y pooling)
+- `gameplay/roblox-physics/SKILL.md` (raycasts, network ownership, ragdolls, coste de colisiones)
+- `gameplay/roblox-npc-ai/SKILL.md` (oleadas/hordas de NPCs, pathfinding, `MoveTo` timeouts)
+- `gameplay/roblox-camera/SKILL.md` (oclusión, recoil, follow lag, viewport rays)
+- `gameplay/roblox-input/SKILL.md` (Input Action System, touch, gamepad/consola, teclas reservadas)
+- `gameplay/roblox-animation-vfx/SKILL.md` (`Animator`, `AnimationPriority`, partículas, trails, límite de `Highlight`)
+- `gameplay/roblox-audio/SKILL.md` (Audio API, cues 2D/3D, permisos, balance de volumen)
+
+Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
+
 ## Ámbito de Escritura Permitido
 - `src/ServerScriptService/Gameplay/` (lógica autoritativa y validación de Remotes)
 - `src/ReplicatedStorage/Modules/Gameplay/` (lógica pura compartida, fórmulas, `SoundCatalog.luau`)

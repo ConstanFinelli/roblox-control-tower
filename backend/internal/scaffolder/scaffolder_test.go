@@ -7,6 +7,7 @@ import (
 	"strings"
 	"testing"
 
+	"roblox-control-tower/backend/internal/harnesssync"
 	"roblox-control-tower/backend/internal/models"
 )
 
@@ -61,13 +62,37 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 		"src/ReplicatedStorage/Remotes.luau",
 		"src/ReplicatedStorage/DataSchema.luau",
 		"build/SkyForge.rbxlx",
+		".agents/VERSION",
+		"docs/lessons.md",
+		"src/StarterPlayerScripts/VFX/init.meta.json",
+		"assets/exports/marketing/.gitkeep",
 	} {
 		if _, err := os.Stat(filepath.Join(res.LocalPath, filepath.FromSlash(mustExist))); err != nil {
 			t.Fatalf("missing expected scaffolded file %s: %v", mustExist, err)
 		}
 	}
 
-	// Verify .agents/state.json is valid JSON
+	// Verify AGENTS.md is generic (no unrendered Go template placeholders)
+	agentsRaw, err := os.ReadFile(filepath.Join(res.LocalPath, "AGENTS.md"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	if strings.Contains(string(agentsRaw), "{{.") {
+		t.Fatalf("AGENTS.md contains unrendered template placeholders")
+	}
+
+	// Verify .agents/config.yaml contains v2.1 references & budgets
+	cfgRaw, err := os.ReadFile(filepath.Join(res.LocalPath, ".agents", "config.yaml"))
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfgText := string(cfgRaw)
+	if !strings.Contains(cfgText, "roblox_brain:") || !strings.Contains(cfgText, "budgets:") {
+		t.Fatalf("config.yaml missing v2.1 blocks:\n%s", cfgText)
+	}
+
+	// Verify .agents/state.json is valid JSON and matches harness-core VERSION
+	expectedVersion := harnesssync.ReadCoreVersion(coreDir)
 	stateRaw, err := os.ReadFile(filepath.Join(res.LocalPath, ".agents", "state.json"))
 	if err != nil {
 		t.Fatal(err)
@@ -76,7 +101,7 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 	if err := json.Unmarshal(stateRaw, &parsed); err != nil {
 		t.Fatalf("invalid state.json: %v", err)
 	}
-	if parsed["project_id"] != "sky-forge" || parsed["harness_version"] != "1.3" {
-		t.Fatalf("unexpected state.json fields: %+v", parsed)
+	if parsed["project_id"] != "sky-forge" || parsed["harness_version"] != expectedVersion {
+		t.Fatalf("unexpected state.json fields (want version %q): %+v", expectedVersion, parsed)
 	}
 }

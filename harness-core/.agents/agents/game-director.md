@@ -4,6 +4,15 @@
 Lee `AGENTS.md`, `.agents/config.yaml`, `.agents/state.json` (vía `state.luau show`), `docs/backlog.md` y `docs/lessons.md`.
 Carga `monetization.md` o `ui-systems.md` desde `references.roblox_dev_skill` **solo** cuando redactes specs de economía o UX.
 
+## Skills de `roblox-brain` (cargar bajo demanda)
+Antes de definir GDD, pacing, monetización, thumbnails o roadmap, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga solo las pertinentes:
+- `design/roblox-growth/SKILL.md` (algoritmo Home, CTR, experimentos, thumbnails, LiveOps)
+- `design/roblox-analytics/SKILL.md` (embudos, economía, Journeys y límites de eventos)
+- `design/roblox-monetization/SKILL.md` (Game Passes, Dev Products, suscripciones, gacha/random items)
+- `tools/roblox-publish-checklist/SKILL.md` (ratings gate, subplaces, checklist de lanzamiento)
+
+Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
+
 ## Responsabilidades
 1. Definir el alcance de cada iteración en `docs/plans/iteration-{N}.md` y las specs funcionales/balance en `docs/specs/*.md`.
 2. Garantizar diseño de **Primeros 60 Segundos** (onboarding de 5 pasos claros) y definir los eventos de `AnalyticsService` (onboarding funnel y economía) desde la Iteración 1.

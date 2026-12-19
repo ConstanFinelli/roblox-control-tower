@@ -30,6 +30,8 @@ local DATA_FILE_EXACT: { [string]: boolean } = {
 	["Catalog.luau"] = true,
 	["UIAssetCatalog.luau"] = true,
 	["MapBlueprint.luau"] = true,
+	["SoundCatalog.luau"] = true,
+	["AnimationCatalog.luau"] = true
 }
 
 local DATA_WARN_LINES = 800
@@ -206,6 +208,90 @@ local function sanitizeSourceLines(source: string): { string }
 	end
 
 	return string.split(table.concat(out), "\n")
+end
+
+local VFX_CLASSES = { "ParticleEmitter", "Beam", "Trail", "Highlight" }
+
+local function checkVfxAnimAndNet(
+	relPath: string,
+	rawLines: { string },
+	sanitizedLines: { string },
+	issues: { Issue }
+)
+	local function addIssue(severity: "ERROR" | "WARN", code: string, lineNum: number, message: string)
+		table.insert(issues, {
+			severity = severity,
+			code = code,
+			file = relPath,
+			line = lineNum,
+			message = message,
+		})
+	end
+
+	local isServer = string.find(relPath, "ServerScriptService/", 1, true) ~= nil
+	local isCatalog = string.find(relPath, "Catalog%.luau$") ~= nil
+	local inRunLoopDepth = 0
+
+	for lineNum, sanitized in ipairs(sanitizedLines) do
+		local hasCode = string.match(sanitized, "%S") ~= nil
+		local lowerSanitized = string.lower(sanitized)
+		local rawNoComment = string.gsub(rawLines[lineNum] or "", "%-%-.*$", "")
+
+		-- 1. Humanoid:LoadAnimation deprecado (chequeado sobre sanitized para ignorar strings/comentarios)
+		if string.find(lowerSanitized, "humanoid:loadanimation%s*%(") then
+			addIssue(
+				"ERROR",
+				"DEPRECATED_LOAD_ANIMATION",
+				lineNum,
+				"Usar Animator:LoadAnimation() y cachear el AnimationTrack en lugar de Humanoid:LoadAnimation()."
+			)
+		end
+
+		-- 2. VFX creados en el servidor (sobre rawNoComment solo si la línea tiene código real)
+		if isServer and hasCode then
+			for _, cls in ipairs(VFX_CLASSES) do
+				if string.find(rawNoComment, 'Instance%.new%s*%(%s*["\']' .. cls .. '["\']') then
+					addIssue(
+						"ERROR",
+						"SERVER_SIDE_VFX",
+						lineNum,
+						string.format("Prohibido instanciar %s en ServerScriptService/; replicar señal liviana al cliente.", cls)
+					)
+				end
+			end
+		end
+
+		-- 3. FireAllClients dentro de Heartbeat/Stepped/PreSimulation
+		if
+			string.find(sanitized, "Heartbeat%s*:%s*Connect")
+			or string.find(sanitized, "Stepped%s*:%s*Connect")
+			or string.find(sanitized, "PreSimulation%s*:%s*Connect")
+		then
+			inRunLoopDepth = 1
+		elseif inRunLoopDepth > 0 then
+			if string.find(sanitized, ":FireAllClients%s*%(") then
+				addIssue(
+					"WARN",
+					"HEARTBEAT_FIREALLCLIENTS",
+					lineNum,
+					"FireAllClients dentro de loop de frame; usar batching (10-20 Hz) + UnreliableRemoteEvent o buffer."
+				)
+			end
+			if string.match(sanitized, "^%s*end%)") then
+				inRunLoopDepth = 0
+			end
+		end
+
+		-- 4. Asset IDs hardcodeados fuera de Assets/*Catalog.luau
+		if not isCatalog and hasCode and string.find(rawNoComment, "rbxassetid://%d+") then
+			addIssue(
+				"WARN",
+				"HARDCODED_ASSET_ID",
+				lineNum,
+				"Centralizar rbxassetid:// en src/ReplicatedStorage/Assets/*Catalog.luau."
+			)
+		end
+	end
 end
 
 -- Heurística ligera de longitud máxima de funciones top-level / métodos
@@ -403,6 +489,8 @@ local function auditFile(
 		addIssue("WARN", "UNMANAGED_FRAME_CONNECTION", firstFrameLine, "Conexión a RunService sin patrón visible de :Disconnect() / Trove / Janitor / cleanup().")
 	end
 
+	checkVfxAnimAndNet(path, rawLines, sanitizedLines, issues)
+
 	return {
 		path = path,
 		totalLines = totalLines,
@@ -452,6 +540,7 @@ for _, iss in ipairs(issues) do
 			or iss.code == "DEPRECATED_SPAWN"
 			or iss.code == "DEPRECATED_DELAY"
 			or iss.code == "DEPRECATED_INSTANCE_API"
+			or iss.code == "DEPRECATED_LOAD_ANIMATION"
 		then
 			deprecatedErrorCount += 1
 		end

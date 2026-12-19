@@ -20,8 +20,9 @@ import (
 const coreVersionTargetRel = ".agents/VERSION"
 
 type syncEntry struct {
-	srcRel string
-	dstRel string
+	srcRel          string
+	dstRel          string
+	createIfMissing bool
 }
 
 var (
@@ -45,6 +46,13 @@ var (
 		"src/**",
 		"docs/**",
 	}
+	createIfMissingEntries = []syncEntry{
+		{
+			srcRel:          "templates/lessons.md.tmpl",
+			dstRel:          "docs/lessons.md",
+			createIfMissing: true,
+		},
+	}
 )
 
 // ReadCoreVersion reads VERSION from harness-core.
@@ -64,7 +72,18 @@ func ReadCoreVersion(coreDir string) string {
 // ".agents/scripts/state.luau") that exist directly at filepath.Join(coreDir, rel).
 func ListCoreSyncFiles(coreDir string) ([]string, error) {
 	agentsRoot := filepath.Join(coreDir, ".agents")
+	if info, err := os.Stat(agentsRoot); err != nil || !info.IsDir() {
+		return nil, fmt.Errorf("harness-core inválido: no existe %s", agentsRoot)
+	}
 	var files []string
+
+	rootSyncFiles := []string{"AGENTS.md"} // podés sumar "CLAUDE.md" si usás un stub que apunte a AGENTS.md
+	for _, name := range rootSyncFiles {
+		full := filepath.Join(coreDir, name)
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			files = append(files, name)
+		}
+	}
 
 	for _, sub := range syncableSubdirs {
 		subDir := filepath.Join(agentsRoot, sub)
@@ -117,6 +136,12 @@ func listCoreSyncEntries(coreDir string) ([]syncEntry, error) {
 			dstRel: rel,
 		})
 	}
+	for _, entry := range createIfMissingEntries {
+		full := filepath.Join(coreDir, filepath.FromSlash(entry.srcRel))
+		if info, err := os.Stat(full); err == nil && !info.IsDir() {
+			entries = append(entries, entry)
+		}
+	}
 	sort.Slice(entries, func(i, j int) bool {
 		return entries[i].dstRel < entries[j].dstRel
 	})
@@ -162,6 +187,16 @@ func ComputeSyncPlan(coreDir, projectPath, projectID, projectName, currentVersio
 		}
 		if err != nil {
 			return models.SyncPlan{}, fmt.Errorf("read project file %s: %w", rel, err)
+		}
+
+		// Si el archivo ya existe y es create-if-missing, nunca reportar diff ni sobrescribir.
+		if entry.createIfMissing {
+			plan.UnchangedCount++
+			plan.Files = append(plan.Files, models.SyncFileDiff{
+				Path:   rel,
+				Status: "unchanged",
+			})
+			continue
 		}
 
 		if sha256.Sum256(srcBytes) == sha256.Sum256(dstBytes) {
@@ -251,6 +286,14 @@ func ApplySyncWithOptions(coreDir, projectPath string, opts models.SyncApplyRequ
 		rel := entry.dstRel
 		srcPath := filepath.Join(coreDir, filepath.FromSlash(entry.srcRel))
 		dstPath := filepath.Join(projectPath, filepath.FromSlash(entry.dstRel))
+
+		if entry.createIfMissing {
+			if _, err := os.Stat(dstPath); err == nil {
+				continue
+			} else if !os.IsNotExist(err) {
+				return res, fmt.Errorf("stat project file %s: %w", entry.dstRel, err)
+			}
+		}
 
 		srcBytes, err := os.ReadFile(srcPath)
 		if err != nil {

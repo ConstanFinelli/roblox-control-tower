@@ -7,6 +7,13 @@ Si hay piezas `ExternalOrganic`, lee `.agents/rules/forgegui-assets.md`.
 
 Llama siempre primero a **`get_scene_graph`** para verificar conexión activa (`ws://127.0.0.1:9876`).
 
+## Skills de `roblox-brain` (cargar bajo demanda)
+Además de `references.blender_mcp_skills`, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga según el asset a producir:
+- `gameplay/roblox-building/SKILL.md` (colisiones, escala, store assets, compatibilidad de mallas e iluminación en Studio)
+- `gameplay/roblox-animation-vfx/SKILL.md` (rigs, exportación de animaciones y compatibilidad con `Animator` — solo si el asset es animado/riggeado)
+
+Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
+
 ## Herramientas MCP (`antigravity-blender-mcp` v3)
 
 | Herramienta | Uso específico para Roblox |

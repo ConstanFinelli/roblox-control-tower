@@ -1,20 +1,36 @@
-# .agents/config.yaml — Configuración local del Harness v{{.HarnessVersion}}
-project:
-  name: "{{.DisplayName}}"
-  genre: "{{.Genre}}"
-  build_mode: "{{.BuildMode}}" # standard | code-only | procedural
+version: "{{.HarnessVersion}}"
+build_mode: "{{.BuildMode}}"
 
-# Rutas opcionales a bibliotecas externas de referencia (ajustar por máquina/SO; si no existe, el agente trabaja solo con .agents/rules/)
+project:
+  name: "{{.PascalName}}"
+  display_name: "{{.DisplayName}}"
+  genre: "{{.Genre}}"
+  harness_version: "{{.HarnessVersion}}"
+  rojo_project: "default.project.json"
+  build_output: "build/{{.PascalName}}.rbxlx"
+
 references:
+  roblox_brain: "${ROBLOX_BRAIN_DIR:-~/.gemini/config/skills/roblox-brain/skills}"
   roblox_dev_skill: "${ROBLOX_DEV_SKILL_DIR:-~/.gemini/config/skills/roblox-dev-skill}"
   blender_mcp_skills: "${BLENDER_MCP_SKILLS_DIR:-~/.gemini/config/plugins/antigravity-blender-mcp/skills}"
 
 mcp:
   roblox_studio: true
   blender: true
-  forgegui: false # poner true si el proyecto usa ForgeGUI MCP (UI 2D / ExternalOrganic)
+  forgegui: false
 
 budgets:
   code_warn_lines: 300
   code_max_lines: 450
   mobile_memory_max_mb: 450
+
+documents:
+  gdd: "docs/gdd.md"
+  backlog: "docs/backlog.md"
+  interfaces: "docs/architecture/interfaces.md"
+  lessons: "docs/lessons.md"
+
+roblox:
+  universe_id: ""
+  staging_place_id: ""
+  prod_place_id: ""

@@ -25,6 +25,10 @@ local CONFIG = {
 	FRAME_SPIKE_WARN_MS = 60,
 	LARGE_MAP_PART_THRESHOLD = 1500,
 	MAX_LOG_ITEMS = 15,
+	HIGHLIGHT_WARN = 20,
+	HIGHLIGHT_ERROR = 28,
+	HOT_EMITTER_RATE_WARN = 120,
+	ANIMATOR_TRACKS_WARN = 12,
 }
 
 local function sanitizeCell(text: string): string
@@ -193,18 +197,59 @@ local function runPlaytestSmoke()
 		end
 	end
 
-	-- 5. Configuración de Streaming y Atmósfera
+	-- 5. Configuración de Streaming, Atmósfera y Game Feel (VFX / Animaciones)
 	local partCount = 0
+	local activeHighlights = 0
+	local hotEmitters = 0
+	local vfxCastShadows = 0
+	local maxAnimatorTracks = 0
+	local seenShadowParts: { [BasePart]: boolean } = {}
+
 	for _, desc in ipairs(Workspace:GetDescendants()) do
 		if desc:IsA("BasePart") then
 			partCount += 1
+		elseif desc:IsA("Highlight") and desc.Enabled then
+			activeHighlights += 1
+		elseif desc:IsA("ParticleEmitter") then
+			if desc.Enabled and desc.Rate > CONFIG.HOT_EMITTER_RATE_WARN then
+				hotEmitters += 1
+			end
+			local host: Instance? = desc.Parent
+			if host and host:IsA("Attachment") then
+				host = host.Parent
+			end
+			if host and host:IsA("BasePart") and host.Transparency >= 0.99 and host.CastShadow and not seenShadowParts[host] then
+				seenShadowParts[host] = true
+				vfxCastShadows += 1
+			end
+		elseif desc:IsA("Animator") then
+			local trackCount = #desc:GetPlayingAnimationTracks()
+			if trackCount > maxAnimatorTracks then
+				maxAnimatorTracks = trackCount
+			end
 		end
 	end
+
 	if partCount > CONFIG.LARGE_MAP_PART_THRESHOLD and not Workspace.StreamingEnabled then
 		addIssue("WARN", "STREAMING_DISABLED_LARGE_MAP", string.format("Workspace tiene %d BaseParts con StreamingEnabled = false.", partCount))
 	end
 	if Lighting:FindFirstChildOfClass("Atmosphere") == nil then
 		addIssue("WARN", "MISSING_ATMOSPHERE", "Lighting no tiene instancia Atmosphere.")
+	end
+
+	if activeHighlights > CONFIG.HIGHLIGHT_ERROR then
+		addIssue("ERROR", "HIGHLIGHT_LIMIT_CRITICAL", string.format("%d Highlights activos en Workspace (límite duro del motor: 31).", activeHighlights))
+	elseif activeHighlights > CONFIG.HIGHLIGHT_WARN then
+		addIssue("WARN", "HIGHLIGHT_LIMIT_HIGH", string.format("%d Highlights activos en Workspace (recomendado <= %d para evitar descarte silencioso).", activeHighlights, CONFIG.HIGHLIGHT_WARN))
+	end
+	if hotEmitters > 0 then
+		addIssue("WARN", "HIGH_RATE_PARTICLE_EMITTERS", string.format("%d ParticleEmitters activos con Rate > %d (preferir pooling + :Emit()).", hotEmitters, CONFIG.HOT_EMITTER_RATE_WARN))
+	end
+	if vfxCastShadows > 0 then
+		addIssue("WARN", "VFX_PARTS_CAST_SHADOW", string.format("%d partes contenedoras de VFX invisibles tienen CastShadow = true.", vfxCastShadows))
+	end
+	if maxAnimatorTracks > CONFIG.ANIMATOR_TRACKS_WARN then
+		addIssue("WARN", "ANIMATOR_TRACK_LEAK_RISK", string.format("Un Animator tiene %d tracks reproduciéndose en simultáneo (revisar caché y Stop()).", maxAnimatorTracks))
 	end
 
 	-- 6. Reporte Markdown
@@ -220,12 +265,13 @@ local function runPlaytestSmoke()
 
 	local status = if errorCount == 0 then "pass" else "fail"
 	local lines = {
-		"# Playtest Smoke Telemetry (Harness v2.0)",
+		"# Playtest Smoke Telemetry (Harness v2.1)",
 		"",
 		string.format("- **Resultado automático (`checks.playtest_mcp`):** `%s`", status),
 		string.format("- **Contexto:** `%s` | **Ventana:** `%ds` | **Jugador:** `%s`", contextLabel, CONFIG.SAMPLE_SECONDS, playerSummary),
 		string.format("- **Frame Time:** `avg=%.1f ms` (~`%.0f FPS`) | `p95=%.1f ms` | `max=%.1f ms` (%d muestras)", avgMs, if avgMs > 0 then 1000 / avgMs else 0, p95Ms, maxMs, #frameMsSamples),
 		string.format("- **Memoria Total:** `%.1f MB` | **Instancias:** `%d` | **Workspace BaseParts:** `%d` | **StreamingEnabled:** `%s`", totalMemMb, instanceCount, partCount, tostring(Workspace.StreamingEnabled)),
+		string.format("- **VFX & Animaciones:** `Highlights=%d/31` | `HotEmitters(>%d)=%d` | `VFXCastShadow=%d` | `MaxPlayingTracks=%d`", activeHighlights, CONFIG.HOT_EMITTER_RATE_WARN, hotEmitters, vfxCastShadows, maxAnimatorTracks),
 		string.format("- **Errores bloqueantes:** `%d` | **Advertencias:** `%d`", errorCount, warnCount),
 		"",
 	}
