@@ -63,6 +63,14 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 		"src/ReplicatedStorage/DataSchema.luau",
 		"build/SkyForge.rbxlx",
 		".agents/VERSION",
+		".agents/scripts/state.luau",
+		".agents/skills/build/scripts/check-code-health.luau",
+		".agents/skills/cloud-sync/SKILL.md",
+		".agents/skills/storefront-kit/SKILL.md",
+		"rokit.toml",
+		"stylua.toml",
+		"selene.toml",
+		".gitignore",
 		"docs/lessons.md",
 		"src/StarterPlayerScripts/VFX/init.meta.json",
 		"assets/exports/marketing/.gitkeep",
@@ -103,5 +111,29 @@ func TestScaffoldGame_BuildsWithRojo(t *testing.T) {
 	}
 	if parsed["project_id"] != "sky-forge" || parsed["harness_version"] != expectedVersion {
 		t.Fatalf("unexpected state.json fields (want version %q): %+v", expectedVersion, parsed)
+	}
+}
+
+func TestScaffoldGame_InitGitCommitsBuildSkill(t *testing.T) {
+	rootDir := t.TempDir()
+	coreDir := filepath.Join("..", "..", "..", "harness-core")
+	ciDir := filepath.Join("..", "..", "..", "ci-templates")
+
+	res, err := ScaffoldGame(rootDir, coreDir, ciDir, models.ScaffoldRequest{
+		Slug:         "git-check",
+		DisplayName:  "Git Check",
+		BuildMode:    "code-only",
+		InitGit:      true,
+		RunRojoBuild: false,
+		IncludeCI:    false,
+	})
+	if err != nil {
+		t.Fatalf("ScaffoldGame failed: %v", err)
+	}
+	if !res.GitInitialized {
+		t.Fatalf("expected GitInitialized=true, got false")
+	}
+	if _, err := os.Stat(filepath.Join(res.LocalPath, ".git")); err != nil {
+		t.Fatalf("expected .git directory to exist: %v", err)
 	}
 }

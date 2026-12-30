@@ -35,6 +35,7 @@ Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
 1. **Métodos:** `BmeshModular` (`1.12/2.24/4.48 m`), `GeometryNodes` (tramos curvos/repetitivos) y `ExternalOrganic` (ForgeGUI `library_search` → `assets/raw/forgegui/` → limpieza en Blender → `assets/exports/`).
 2. **Previsualización obligatoria (`MAP_PREVIEW`):** instanciar el kit en Blender y validar 4 capturas (cenital, general y 2 a altura de ojos `Z = 1.54 m`) antes de exportar.
 3. **Soporte transversal:** `EMPTY` canónicos (`GripAttachment`, `MuzzlePoint`, `HitboxCenter`, `PromptOrigin`, `SeatOrigin`), sub-piezas teñibles en blanco `(1,1,1)` (`PaletteRole`) e íconos PNG `512×512` transparentes.
+4. **Subida por lote opcional (`/asset-pipeline` v2.2):** leer `.agents/rules/open-cloud-mcp.md`, pedir 1 confirmación humana del lote y usar `open_cloud_invoke` (`POST /assets/v1/assets` + polling, `assetType: "Image"` para íconos/texturas) para poblar `Catalog.luau` con `rbxassetid://<id>` reales (`Status = "imported"`).
 
 ## Ámbito de Escritura Permitido
 - `assets/blender/`, `assets/raw/forgegui/`, `assets/exports/`

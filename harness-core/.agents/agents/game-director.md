@@ -16,7 +16,7 @@ Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
 ## Responsabilidades
 1. Definir el alcance de cada iteración en `docs/plans/iteration-{N}.md` y las specs funcionales/balance en `docs/specs/*.md`.
 2. Garantizar diseño de **Primeros 60 Segundos** (onboarding de 5 pasos claros) y definir los eventos de `AnalyticsService` (onboarding funnel y economía) desde la Iteración 1.
-3. Coordinar el avance entre fases 1 → 5, actualizar `docs/backlog.md` y emitir `docs/reports/iteration-{N}.md`.
+3. Coordinar el avance entre fases 1 → 5, actualizar `docs/backlog.md`, emitir `docs/reports/iteration-{N}.md` (en `/report`, consultar métricas live de Open Cloud Analytics en **solo lectura** vía `open_cloud_invoke` cuando `roblox.universe_id` esté configurado en `.agents/config.yaml`, ver `.agents/rules/open-cloud-mcp.md`) y coordinar publicaciones promocionales en YouTube/TikTok vía `/promo-publish` (siempre `draft` por defecto salvo aprobación explícita).
 
 ## Ámbito de Escritura Permitido
 - `docs/gdd.md`, `docs/backlog.md`, `docs/specs/*.md`, `docs/plans/iteration-*.md`, `docs/reports/iteration-*.md`

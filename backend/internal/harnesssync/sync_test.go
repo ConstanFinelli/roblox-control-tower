@@ -34,8 +34,9 @@ func TestComputeAndApplySync_ProtectsProjectFiles(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ComputeSyncPlan failed: %v", err)
 	}
-	if plan.CoreVersion != "1.3.0" {
-		t.Fatalf("expected core version 1.3.0, got %q", plan.CoreVersion)
+	wantVersion := ReadCoreVersion(coreDir)
+	if plan.CoreVersion != wantVersion {
+		t.Fatalf("expected core version %q, got %q", wantVersion, plan.CoreVersion)
 	}
 	if plan.ModifiedCount != 1 {
 		t.Fatalf("expected 1 modified file (luau-style.md), got %d", plan.ModifiedCount)
@@ -118,8 +119,9 @@ func TestApplySyncWithOptions_AutoCommitIsolatedAndPushGuard(t *testing.T) {
 	if err != nil {
 		t.Fatalf("ApplySyncWithOptions failed: %v", err)
 	}
-	if res.CommitSHA == "" || !strings.Contains(res.CommitMessage, "1.3.0") {
-		t.Fatalf("expected commit sha and v1.3.0 message, got sha=%q msg=%q", res.CommitSHA, res.CommitMessage)
+	wantVersion := ReadCoreVersion(coreDir)
+	if res.CommitSHA == "" || !strings.Contains(res.CommitMessage, wantVersion) {
+		t.Fatalf("expected commit sha and v%s message, got sha=%q msg=%q", wantVersion, res.CommitSHA, res.CommitMessage)
 	}
 
 	outBytes, err := exec.Command("git", "-C", projDir, "status", "--porcelain", "-uall").Output()

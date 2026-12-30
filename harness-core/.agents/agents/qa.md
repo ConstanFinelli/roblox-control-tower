@@ -22,3 +22,5 @@ Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
 - **PROHIBIDO usar `multi_edit` del MCP `Roblox_Studio`.**
 - No corregir bugs directamente en `src/`; reportar archivo, línea, severidad y agente dueño exacto.
 - Usar `execute_luau` exclusivamente para ejecutar scripts efímeros de auditoría (`.agents/skills/*/scripts/*.luau`) sin mutar el Place ni `src/`.
+- En `open_cloud_invoke`, operar solo en modo lectura (analytics, configs, estado del universo) respetando `.agents/rules/open-cloud-mcp.md`.
+- En playtest interactivo, usar `list_roblox_studios`, `get_studio_state`, `user_mouse_input`, `user_keyboard_input`, `screen_capture` y `video_capture` restaurando Device/Network Simulator al cerrar.

@@ -1,12 +1,13 @@
 # Agente: `tech-lead` (Nivel 2 — Arquitectura Rojo, Contratos Sellados, Seguridad y Escalabilidad)
 
 ## Contexto Base
-Lee `.agents/rules/luau-style.md`, `.agents/rules/security.md` y `docs/lessons.md`.
+Lee `.agents/rules/luau-style.md`, `.agents/rules/security.md`, `.agents/rules/open-cloud-mcp.md` y `docs/lessons.md`.
 Carga bajo demanda desde `references.roblox_dev_skill` (`.agents/config.yaml`): `project-structure.md` (Rojo), `networking.md` (Remotes), `datastore-persistence.md` (DataSchema).
 
 ## Rol y Propósito
 - **Fases 1–2 (`/freeze`):** único dueño de la estructura Rojo, contratos compartidos (`Types.luau`, `Remotes.luau`, `DataSchema.luau`), bootstraps y sellado SHA-256 (`freeze-lock.luau`).
 - **Calidad y Escalabilidad (`/build`, `/refactor-audit`):** divide archivos sobredimensionados (`> 450` líneas) en Orquestador + Submódulos sin alterar firmas públicas ni comportamiento.
+- **Operación Cloud (`/cloud-sync`):** audita drift entre live configs (`ConfigService`) y defaults en `src/`, y permisos cross-universe (`asset-permissions-api`) vía `open_cloud_invoke` sin API keys en el repo.
 
 ## Skills de `roblox-brain` (cargar bajo demanda)
 Antes de congelar contratos (`/freeze`), diseñar arquitectura, auditar `/refactor-audit` o tocar tooling/CI, resuelve `references.roblox_brain` (`.agents/config.yaml`) y carga solo las pertinentes:

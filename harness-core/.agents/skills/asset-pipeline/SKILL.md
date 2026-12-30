@@ -35,7 +35,14 @@ description: Fase 3A del harness v1.4. Produce kits 3D, props orgánicos limpios
    - Íconos UI (`UIIcon512 = true`): `film_transparent = True`, `setup_lighting_hdri(preset="THREE_POINT")` y `capture_viewport(mode="EEVEE", angle="PERSPECTIVE", resolution=512, output_path=".../assets/exports/icons/<AssetKey>.png")`.
    - Actualiza `src/ReplicatedStorage/Assets/Catalog.luau` (`--!strict`, `table.freeze`) y `docs/architecture/asset-pipeline.md` (con atribución *"Powered by Poly Haven"* solo si se usó).
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+6. **Subida por Lote a Roblox vía `open_cloud_invoke` (Opcional, v2.2):**
+   - Lee `.agents/rules/open-cloud-mcp.md` y carga `get_roblox_skill("rbx-import-asset")` y `get_roblox_skill("rbx-open-cloud-usage")`.
+   - Verifica `list_roblox_studios` / `get_studio_state` (`studio_id` y `place_id` correctos) y que el juego esté publicado.
+   - **Gate de confirmación (uploads permanentes):** lista en una tabla los `.glb` y PNG de `assets/exports/` (máx. `5` archivos / `20 MB` por llamada) y el `creator` (`groupId` o `userId`), y pide **1 confirmación por lote** antes de llamar a `open_cloud_invoke(method="POST", endpoint="/assets/v1/assets", ...)`.
+   - Subir íconos/texturas con `assetType: "Image"` (nunca `"Decal"`). Haz polling en `GET /assets/v1/operations/{operationId}` hasta `done == true`.
+   - Escribe el `rbxassetid://<id>` real en `src/ReplicatedStorage/Assets/Catalog.luau` y cambia `Status` a `"imported"`. Si el asset se comparte entre staging y prod, documenta o solicita `asset-permissions-api`.
+
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.2)
 Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|fail>` según el resultado:
 
 ```bash

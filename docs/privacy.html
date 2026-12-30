@@ -1,0 +1,83 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Privacy Policy — Roblox Studio Control Tower</title>
+  <style>
+    :root { color-scheme: dark; }
+    body {
+      margin: 0;
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+      background: #09090b;
+      color: #e4e4e7;
+      line-height: 1.65;
+    }
+    main { max-width: 760px; margin: 0 auto; padding: 56px 24px 72px; }
+    a { color: #818cf8; }
+    h1 { font-size: 30px; margin: 0 0 6px; color: #f4f4f5; letter-spacing: -0.02em; }
+    .meta { color: #a1a1aa; font-size: 13px; margin-bottom: 32px; }
+    h2 { font-size: 18px; margin: 28px 0 8px; color: #f4f4f5; }
+    p, li { font-size: 15px; color: #d4d4d8; }
+    ul { padding-left: 20px; }
+    footer { margin-top: 44px; padding-top: 20px; border-top: 1px solid #27272a; font-size: 13px; color: #71717a; }
+  </style>
+</head>
+<body>
+  <main>
+    <p><a href="index.html">&larr; Back</a></p>
+    <h1>Privacy Policy</h1>
+    <p class="meta">Effective date: December 30, 2026 &middot; Application: Roblox Studio Control Tower</p>
+
+    <h2>1. Overview</h2>
+    <p>
+      <strong>Roblox Studio Control Tower</strong> ("the Application") is a self-hosted, local-first desktop tool operated by Constantino Finelli. The Application does not operate an external SaaS server and does not collect, sell, rent, or transmit your personal data to any third-party analytics or advertising service.
+    </p>
+
+    <h2>2. Data Accessed via OAuth</h2>
+    <p>When you explicitly authorize a YouTube or TikTok account, the Application requests only the minimum scopes needed to manage promotional uploads:</p>
+    <ul>
+      <li><strong>Basic Account Info:</strong> account/channel identifier, display name, username/handle, and avatar URL (to display connected accounts in the local interface).</li>
+      <li><strong>Video Publishing Permissions:</strong> TikTok (<code>video.upload</code>, <code>video.publish</code>, <code>user.info.basic</code>) and YouTube (<code>youtube.upload</code>, <code>youtube.readonly</code>) strictly to upload, draft, or schedule videos initiated by the user.</li>
+      <li><strong>OAuth Tokens:</strong> access tokens and refresh tokens issued by TikTok or Google to maintain the connection.</li>
+      <li><strong>Local Media &amp; Post Metadata:</strong> video files, optional thumbnails, titles, descriptions, tags, privacy settings, and scheduled timestamps stored locally for upload processing.</li>
+    </ul>
+
+    <h2>3. How Data Is Stored &amp; Protected</h2>
+    <p>
+      All account metadata, post history, and media files are stored locally on the operator's computer inside the Application's local <code>data/</code> directory (excluded from Git version control). OAuth access and refresh tokens are encrypted at rest using <strong>AES-256-GCM</strong> with a local secret key protected by restrictive file permissions (<code>0600</code>). Tokens are never exposed to client-side logs, public web pages, or source code repositories.
+    </p>
+
+    <h2>4. Data Sharing</h2>
+    <p>
+      Your data is transmitted solely to the official APIs of the platform you choose to connect (Google/YouTube or TikTok) to fulfill actions you explicitly trigger. No data is shared with, sold to, or transferred to any other third party.
+    </p>
+
+    <h2>5. Data Retention, Revocation &amp; Deletion</h2>
+    <ul>
+      <li>You can disconnect any YouTube or TikTok account inside the Application's <strong>Social / Promo</strong> tab at any time, which immediately deletes its stored tokens and local post history from SQLite.</li>
+      <li>You can also revoke the Application's authorization directly in your <a href="https://myaccount.google.com/permissions" target="_blank" rel="noreferrer">Google Account Permissions</a> or TikTok <strong>Settings &rarr; Security &amp; Permissions &rarr; Apps and services</strong>.</li>
+      <li>Deleting the local <code>data/</code> directory removes all stored tokens, databases, and staged media files.</li>
+    </ul>
+
+    <h2>6. Children's Privacy</h2>
+    <p>
+      The Application is a studio management tool intended for adult developers and content owners and is not directed to children under 13.
+    </p>
+
+    <h2>7. Changes to This Policy</h2>
+    <p>
+      Any updates to this Privacy Policy will be published on this page with an updated effective date.
+    </p>
+
+    <h2>8. Contact</h2>
+    <p>
+      For privacy questions or data deletion requests, contact <a href="mailto:constanfinelli@gmail.com">constanfinelli@gmail.com</a>.
+    </p>
+
+    <footer>
+      <a href="terms.html">Terms of Service</a> &middot; Roblox Studio Control Tower
+    </footer>
+  </main>
+</body>
+</html>

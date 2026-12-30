@@ -22,6 +22,7 @@ import (
 	"roblox-control-tower/backend/internal/models"
 	"roblox-control-tower/backend/internal/scaffolder"
 	"roblox-control-tower/backend/internal/scanner"
+	"roblox-control-tower/backend/internal/social"
 
 	"github.com/gorilla/websocket"
 )
@@ -88,6 +89,7 @@ type Server struct {
 	staticDir string
 	coreDir   string
 	ciDir     string
+	socialSvc *social.Service
 	hub       *Hub
 	onRescan  func() ([]models.ProjectSummary, error)
 	upgrader  websocket.Upgrader
@@ -157,6 +159,19 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/projects/{id}/liveops/datastore/get", s.handleLiveOpsDataStoreGet)
 	mux.HandleFunc("POST /api/projects/{id}/liveops/datastore/set", s.handleLiveOpsDataStoreSet)
 	mux.HandleFunc("POST /api/projects/{id}/liveops/restrictions", s.handleLiveOpsRestrictions)
+	mux.HandleFunc("GET /api/social/status", s.handleSocialStatus)
+	mux.HandleFunc("GET /api/social/oauth/youtube/start", s.handleSocialOAuthYouTubeStart)
+	mux.HandleFunc("GET /api/social/oauth/youtube/callback", s.handleSocialOAuthYouTubeCallback)
+	mux.HandleFunc("GET /api/social/oauth/tiktok/start", s.handleSocialOAuthTikTokStart)
+	mux.HandleFunc("GET /api/social/oauth/tiktok/callback", s.handleSocialOAuthTikTokCallback)
+	mux.HandleFunc("PATCH /api/social/accounts/{id}", s.handleSocialUpdateAccount)
+	mux.HandleFunc("DELETE /api/social/accounts/{id}", s.handleSocialDeleteAccount)
+	mux.HandleFunc("POST /api/social/media", s.handleSocialUploadMedia)
+	mux.HandleFunc("GET /api/social/projects/{id}/media", s.handleSocialListProjectMedia)
+	mux.HandleFunc("GET /api/social/posts", s.handleSocialListPosts)
+	mux.HandleFunc("POST /api/social/posts", s.handleSocialCreatePost)
+	mux.HandleFunc("POST /api/social/posts/{id}/publish", s.handleSocialPublishPost)
+	mux.HandleFunc("DELETE /api/social/posts/{id}", s.handleSocialDeletePost)
 	mux.HandleFunc("GET /ws", s.handleWS)
 
 	if s.staticDir != "" {
@@ -456,7 +471,7 @@ func withCORS(next http.Handler) http.Handler {
 			origin = "*"
 		}
 		w.Header().Set("Access-Control-Allow-Origin", origin)
-		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, DELETE, OPTIONS")
+		w.Header().Set("Access-Control-Allow-Methods", "GET, POST, PATCH, DELETE, OPTIONS")
 		w.Header().Set("Access-Control-Allow-Headers", "Content-Type, X-Telemetry-Token")
 		if r.Method == http.MethodOptions {
 			w.WriteHeader(http.StatusNoContent)

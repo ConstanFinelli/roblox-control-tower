@@ -148,6 +148,53 @@ CREATE TABLE IF NOT EXISTS liveops_audit (
 );
 
 CREATE INDEX IF NOT EXISTS idx_liveops_project_time ON liveops_audit(project_id, executed_at DESC);
+
+CREATE TABLE IF NOT EXISTS social_accounts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    platform TEXT NOT NULL,
+    project_id TEXT DEFAULT '',
+    external_id TEXT NOT NULL,
+    display_name TEXT NOT NULL,
+    handle TEXT DEFAULT '',
+    avatar_url TEXT DEFAULT '',
+    scopes TEXT DEFAULT '',
+    access_token_enc TEXT NOT NULL,
+    refresh_token_enc TEXT DEFAULT '',
+    token_expires_at DATETIME,
+    status TEXT NOT NULL DEFAULT 'connected',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL,
+    UNIQUE(platform, external_id)
+);
+
+CREATE TABLE IF NOT EXISTS social_posts (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT DEFAULT '',
+    account_id INTEGER NOT NULL REFERENCES social_accounts(id) ON DELETE CASCADE,
+    platform TEXT NOT NULL,
+    title TEXT NOT NULL,
+    description TEXT DEFAULT '',
+    tags_json TEXT DEFAULT '[]',
+    category_id TEXT DEFAULT '20',
+    privacy_status TEXT DEFAULT 'private',
+    made_for_kids BOOLEAN DEFAULT FALSE,
+    publish_mode TEXT NOT NULL DEFAULT 'draft',
+    media_path TEXT NOT NULL,
+    media_filename TEXT DEFAULT '',
+    media_size_bytes INTEGER DEFAULT 0,
+    thumbnail_path TEXT DEFAULT '',
+    scheduled_at DATETIME,
+    published_at DATETIME,
+    status TEXT NOT NULL DEFAULT 'draft',
+    remote_video_id TEXT DEFAULT '',
+    remote_url TEXT DEFAULT '',
+    error_message TEXT DEFAULT '',
+    created_at DATETIME NOT NULL,
+    updated_at DATETIME NOT NULL
+);
+
+CREATE INDEX IF NOT EXISTS idx_social_posts_status_sched ON social_posts(status, scheduled_at);
+CREATE INDEX IF NOT EXISTS idx_social_posts_project ON social_posts(project_id, created_at DESC);
 `
 	if _, err := s.conn.Exec(schema); err != nil {
 		return fmt.Errorf("run migrations: %w", err)

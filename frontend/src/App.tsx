@@ -8,6 +8,7 @@ import {
   ShieldCheck,
   Sliders,
   TerminalSquare,
+  Video,
   Wrench,
 } from 'lucide-react';
 import { fetchGates, fetchProjects, triggerScan, useControlTowerWS } from './api';
@@ -18,12 +19,29 @@ import { HarnessView } from './components/HarnessView';
 import { LiveOpsView } from './components/LiveOpsView';
 import { ProjectDetailModal } from './components/ProjectDetailModal';
 import { ReleasesView } from './components/ReleasesView';
+import { SocialView } from './components/SocialView';
 import type { GateEvent, GateInboxItem, ProjectSummary } from './types';
 
-type NavTab = 'dashboard' | 'gates' | 'harness' | 'releases' | 'analytics' | 'liveops';
+type NavTab = 'dashboard' | 'gates' | 'harness' | 'releases' | 'analytics' | 'liveops' | 'social';
+
+function initialNavTab(): NavTab {
+  const param = new URLSearchParams(window.location.search).get('tab');
+  if (
+    param === 'dashboard' ||
+    param === 'gates' ||
+    param === 'harness' ||
+    param === 'releases' ||
+    param === 'analytics' ||
+    param === 'liveops' ||
+    param === 'social'
+  ) {
+    return param;
+  }
+  return 'dashboard';
+}
 
 export default function App() {
-  const [nav, setNav] = useState<NavTab>('dashboard');
+  const [nav, setNav] = useState<NavTab>(initialNavTab);
   const [projects, setProjects] = useState<ProjectSummary[]>([]);
   const [rootDir, setRootDir] = useState('');
   const [gateItems, setGateItems] = useState<GateInboxItem[]>([]);
@@ -68,7 +86,8 @@ export default function App() {
         if (
           ev.type === 'analytics_updated' ||
           ev.type === 'telemetry_updated' ||
-          ev.type === 'liveops_updated'
+          ev.type === 'liveops_updated' ||
+          ev.type === 'social_updated'
         ) {
           setPhase3RefreshToken((n) => n + 1);
         }
@@ -148,6 +167,11 @@ export default function App() {
               <Sliders className="h-3.5 w-3.5" />
               Live-Ops
             </NavButton>
+
+            <NavButton active={nav === 'social'} onClick={() => setNav('social')}>
+              <Video className="h-3.5 w-3.5" />
+              Social / Promo
+            </NavButton>
           </nav>
 
           <div className="flex items-center gap-2.5">
@@ -210,8 +234,10 @@ export default function App() {
           <ReleasesView projects={projects} onProjectsChanged={loadAll} />
         ) : nav === 'analytics' ? (
           <AnalyticsView projects={projects} refreshToken={phase3RefreshToken} />
-        ) : (
+        ) : nav === 'liveops' ? (
           <LiveOpsView projects={projects} refreshToken={phase3RefreshToken} />
+        ) : (
+          <SocialView projects={projects} refreshToken={phase3RefreshToken} />
         )}
       </main>
 

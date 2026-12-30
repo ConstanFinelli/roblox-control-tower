@@ -19,11 +19,11 @@
 ## 1. Reglas No Negociables
 
 1. **Fuente única de verdad:** Todo código vive en `src/` bajo Git y se compila con `rojo build` / `rojo serve`. **PROHIBIDO usar `multi_edit` del MCP `Roblox_Studio`.**
-2. **Ámbitos estrictos:** Cada agente edita únicamente sus rutas permitidas. Las reglas técnicas viven en `.agents/rules/` (`luau-style.md`, `security.md`, `level-design-and-3d.md`, `forgegui-assets.md`, `storefront-packaging.md`) y las referencias externas se cargan **bajo demanda** vía `.agents/config.yaml`.
+2. **Ámbitos estrictos:** Cada agente edita únicamente sus rutas permitidas. Las reglas técnicas viven en `.agents/rules/` (`luau-style.md`, `security.md`, `level-design-and-3d.md`, `forgegui-assets.md`, `storefront-kit.md`, `open-cloud-mcp.md`) y las referencias externas se cargan **bajo demanda** vía `.agents/config.yaml`.
 3. **Contratos sellados (`/freeze`) y Mapas validados (`/map-design` → `/map-assembly` o `/map-retrofit`):** `Types.luau`, `Remotes.luau`, `DataSchema.luau`, `Bootstrap.*.luau` y `default.project.json` quedan sellados por SHA-256 tras Gate 2 (`freeze-lock.luau`). Ningún mapa se da por cerrado sin `checks.map_audit == "pass"`.
-4. **Autoridad del Servidor y Seguridad Determinística:** Todo `OnServerEvent` / `OnServerInvoke` en `ServerScriptService/` valida `checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de servidor (`check-security.luau`). `ProcessReceipt` es idempotente por `PurchaseId`.
+4. **Autoridad del Servidor y Seguridad Determinística:** Todo `OnServerEvent` / `OnServerInvoke` en `ServerScriptService/` valida `checkRateLimit`, `typeof()`, `NaN`/`Inf` y estado de servidor (`check-security.luau`). `ProcessReceipt` es idempotente por `PurchaseId`. Para `open_cloud_invoke` (Open Cloud vía Studio MCP sin API keys), cumplir estrictamente `.agents/rules/open-cloud-mcp.md`.
 5. **Escalabilidad, Tests, VFX y Rendimiento:** Archivos de lógica `≤ 450` líneas, sin `Humanoid:LoadAnimation`, sin VFX en `ServerScriptService/` y con `rbxassetid://` centralizados en `Assets/*Catalog.luau` (`check-code-health.luau`); lógica pura cubierta por unit tests en Lune (`tests/**/*.spec.luau`), presupuesto de triángulos/móvil (`budgets` en `.agents/config.yaml`), control de `Highlight`/partículas en runtime (`playtest-smoke.luau`) y Game Feel (`SoundCatalog.luau`, `AnimationCatalog.luau` + feedback `< 100 ms`).
-6. **Telemetría Atómica v2.1:** Ningún agente edita `.agents/state.json` manualmente; toda actualización de fase, gate o check se ejecuta vía `lune run .agents/scripts/state.luau` al cerrar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/map-assembly`, `/map-retrofit`, `/ui-assets`, `/storefront-kit`, `/mobile-audit`, `/refactor-audit`, `/build`, `/playtest`, `/commit`, `/report`).
+6. **Telemetría Atómica v2.3:** Ningún agente edita `.agents/state.json` manualmente; toda actualización de fase, gate o check se ejecuta vía `lune run .agents/scripts/state.luau` al cerrar cualquier skill (`/game-plan`, `/freeze`, `/map-design`, `/asset-pipeline`, `/map-assembly`, `/map-retrofit`, `/ui-assets`, `/storefront-kit`, `/promo-publish`, `/cloud-sync`, `/mobile-audit`, `/refactor-audit`, `/build`, `/playtest`, `/commit`, `/report`).
 
 ---
 
@@ -32,9 +32,9 @@
 | Nivel | Agente | Ámbito Permitido |
 | :---: | :--- | :--- |
 | 1 | `game-director` | `docs/gdd.md`, `docs/backlog.md`, `docs/specs/`, `docs/plans/`, `docs/reports/` (nunca toca `src/`) |
-| 2 | `tech-lead` | `default.project.json`, `rokit.toml`, `Types.luau`, `Remotes.luau`, `DataSchema.luau`, `Bootstrap.*.luau`, `docs/architecture/`, `/refactor-audit` |
+| 2 | `tech-lead` | `default.project.json`, `rokit.toml`, `Types.luau`, `Remotes.luau`, `DataSchema.luau`, `Bootstrap.*.luau`, `docs/architecture/`, `/refactor-audit`, `/cloud-sync` (configs/permisos) |
 | 3 | `gameplay-dev` | `src/ServerScriptService/Gameplay/`, `src/ReplicatedStorage/Modules/Gameplay/`, `src/StarterPlayerScripts/Gameplay/`, `src/StarterPlayerScripts/VFX/`, `src/ReplicatedStorage/Assets/SoundCatalog.luau`, `src/ReplicatedStorage/Assets/AnimationCatalog.luau`, `tests/gameplay/` |
-| 3 | `economy-dev` | `src/ServerScriptService/Economy/`, `src/ReplicatedStorage/Modules/Economy/`, `tests/economy/` |
+| 3 | `economy-dev` | `src/ServerScriptService/Economy/`, `src/ReplicatedStorage/Modules/Economy/`, `src/ReplicatedStorage/Assets/MonetizationIds.luau`, `docs/specs/monetization-manifest.yaml`, `tests/economy/` |
 | 3 | `map-designer` | `docs/specs/map-layout.md`, `docs/specs/asset-manifest*.md`, `docs/qa/map-upgrade-plan.md`, `src/ReplicatedStorage/Modules/World/`, `src/ServerScriptService/World/`, `src/StarterPlayerScripts/World/` |
 | 3 | `blender-3d-artist` | `assets/blender/`, `assets/raw/forgegui/`, `assets/exports/`, `src/ReplicatedStorage/Assets/Catalog.luau`, `docs/architecture/asset-pipeline.md` + MCP `Blender` / `ForgeGUI` (`ExternalOrganic`) |
 | 3 | `ui-dev` | `src/StarterPlayerScripts/UI/`, `src/StarterGui/`, `src/ReplicatedStorage/Modules/UI/`, `src/ReplicatedStorage/Assets/UIAssetCatalog.luau`, `docs/specs/ui-asset-manifest.md`, `docs/specs/storefront-brief.md`, `docs/qa/mobile-ui-audit.md`, `assets/exports/ui/`, `assets/exports/marketing/` + MCP `ForgeGUI` (UI 2D) |

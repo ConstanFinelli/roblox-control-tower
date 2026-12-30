@@ -26,7 +26,12 @@ description: Fase 3A-UI del harness v2. Genera y gestiona sets de arte UI 2D (ma
    - **Prohibido** dejar URLs externas de ForgeGUI en `ImageLabel.Image` o `ImageButton.Image`.
    - Si se importa una pantalla troceada vía plugin de ForgeGUI en Studio, auditar inmediatamente **`ZIndex` y `ZIndexBehavior = Enum.ZIndexBehavior.Sibling`** (evitar botones de cierre ocultos detrás de frames padre), reemplazar textos horneados por `TextLabel` localizables y aplicar `ScaleType = Slice` (`SliceCenter`) en paneles/botones escalables.
 
-## Actualización Obligatoria de `.agents/state.json` (Harness v2.0)
+5. **Subida por Lote a Roblox vía `open_cloud_invoke` (Opcional, v2.2):**
+   - Lee `.agents/rules/open-cloud-mcp.md`, verifica `list_roblox_studios` / `get_studio_state` y confirma el lote de PNG (`assets/exports/ui/*.png`, máx. `5` archivos / `20 MB` por llamada) y su `creator` (`groupId` o `userId`) antes de subir (los uploads son permanentes).
+   - Llama a `open_cloud_invoke(method="POST", endpoint="/assets/v1/assets", ...)` usando **siempre `assetType: "Image"`** (nunca `"Decal"`).
+   - Haz polling en `GET /assets/v1/operations/{operationId}` hasta `done == true`, registra el `rbxassetid://<id>` real en `UIAssetCatalog.luau` y actualiza `Status` de `"generated"` a `"imported"`.
+
+## Actualización Obligatoria de `.agents/state.json` (Harness v2.2)
 Al finalizar, actualiza `.agents/state.json` vía CLI atómica (nunca editando el JSON a mano), reemplazando `<pass|pending_import|fail>` según el estado de importación en Roblox:
 
 ```bash

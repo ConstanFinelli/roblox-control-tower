@@ -374,3 +374,93 @@ type UpdateRobloxIDsRequest struct {
 	ProdPlaceID    string `json:"prod_place_id"`
 }
 
+// SocialAccount stores a connected YouTube channel or TikTok account (tokens encrypted at rest).
+type SocialAccount struct {
+	ID              int64      `json:"id"`
+	Platform        string     `json:"platform"` // "youtube" | "tiktok"
+	ProjectID       string     `json:"project_id"`
+	ExternalID      string     `json:"external_id"`
+	DisplayName     string     `json:"display_name"`
+	Handle          string     `json:"handle,omitempty"`
+	AvatarURL       string     `json:"avatar_url,omitempty"`
+	Scopes          string     `json:"scopes,omitempty"`
+	AccessTokenEnc  string     `json:"-"`
+	RefreshTokenEnc string     `json:"-"`
+	TokenExpiresAt  *time.Time `json:"token_expires_at,omitempty"`
+	Status          string     `json:"status"` // "connected" | "expired" | "error"
+	CreatedAt       time.Time  `json:"created_at"`
+	UpdatedAt       time.Time  `json:"updated_at"`
+}
+
+// SocialPost represents a promotional video post (draft, scheduled, uploading, published, or failed).
+type SocialPost struct {
+	ID             int64      `json:"id"`
+	ProjectID      string     `json:"project_id"`
+	AccountID      int64      `json:"account_id"`
+	AccountName    string     `json:"account_name,omitempty"`
+	Platform       string     `json:"platform"` // "youtube" | "tiktok"
+	Title          string     `json:"title"`
+	Description    string     `json:"description"`
+	Tags           []string   `json:"tags"`
+	CategoryID     string     `json:"category_id"`
+	PrivacyStatus  string     `json:"privacy_status"` // "public" | "unlisted" | "private"
+	MadeForKids    bool       `json:"made_for_kids"`
+	PublishMode    string     `json:"publish_mode"` // "draft" | "publish_now" | "youtube_native_schedule" | "worker_schedule" | "tiktok_inbox"
+	MediaPath      string     `json:"media_path"`
+	MediaFilename  string     `json:"media_filename"`
+	MediaSizeBytes int64      `json:"media_size_bytes"`
+	ThumbnailPath  string     `json:"thumbnail_path,omitempty"`
+	ScheduledAt    *time.Time `json:"scheduled_at,omitempty"`
+	PublishedAt    *time.Time `json:"published_at,omitempty"`
+	Status         string     `json:"status"` // "draft" | "scheduled" | "uploading" | "published" | "failed"
+	RemoteVideoID  string     `json:"remote_video_id,omitempty"`
+	RemoteURL      string     `json:"remote_url,omitempty"`
+	ErrorMessage   string     `json:"error_message,omitempty"`
+	CreatedAt      time.Time  `json:"created_at"`
+	UpdatedAt      time.Time  `json:"updated_at"`
+}
+
+// SocialStatusResponse summarizes OAuth readiness and connected social accounts.
+type SocialStatusResponse struct {
+	YouTubeConfigured  bool            `json:"youtube_configured"`
+	YouTubeRedirectURI string          `json:"youtube_redirect_uri"`
+	TikTokConfigured   bool            `json:"tiktok_configured"`
+	TikTokRedirectURI  string          `json:"tiktok_redirect_uri"`
+	MediaDir           string          `json:"media_dir"`
+	Accounts           []SocialAccount `json:"accounts"`
+}
+
+// CreateSocialPostRequest is the payload for POST /api/social/posts.
+type CreateSocialPostRequest struct {
+	ProjectID      string   `json:"project_id"`
+	AccountID      int64    `json:"account_id"`
+	Title          string   `json:"title"`
+	Description    string   `json:"description"`
+	Tags           []string `json:"tags"`
+	CategoryID     string   `json:"category_id"`
+	PrivacyStatus  string   `json:"privacy_status"`
+	MadeForKids    bool     `json:"made_for_kids"`
+	PublishMode    string   `json:"publish_mode"` // "draft" | "publish_now" | "youtube_native_schedule"
+	MediaPath      string   `json:"media_path"`
+	MediaFilename  string   `json:"media_filename"`
+	MediaSizeBytes int64    `json:"media_size_bytes"`
+	ThumbnailPath  string   `json:"thumbnail_path"`
+	ScheduledAt    string   `json:"scheduled_at"` // RFC3339 timestamp when scheduling
+}
+
+// SocialMediaUploadResult returns local metadata for an uploaded video or thumbnail file.
+type SocialMediaUploadResult struct {
+	Kind      string `json:"kind"` // "video" | "thumbnail"
+	Path      string `json:"path"`
+	Filename  string `json:"filename"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+
+// ProjectMarketingFile describes a video or image discovered in a game repo's assets/exports/marketing/.
+type ProjectMarketingFile struct {
+	Kind      string `json:"kind"` // "video" | "thumbnail"
+	Path      string `json:"path"`
+	Filename  string `json:"filename"`
+	SizeBytes int64  `json:"size_bytes"`
+}
+

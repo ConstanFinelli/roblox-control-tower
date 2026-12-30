@@ -31,7 +31,8 @@ local DATA_FILE_EXACT: { [string]: boolean } = {
 	["UIAssetCatalog.luau"] = true,
 	["MapBlueprint.luau"] = true,
 	["SoundCatalog.luau"] = true,
-	["AnimationCatalog.luau"] = true
+	["AnimationCatalog.luau"] = true,
+	["MonetizationIds.luau"] = true,
 }
 
 local DATA_WARN_LINES = 800

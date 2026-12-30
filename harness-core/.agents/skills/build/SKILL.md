@@ -39,10 +39,16 @@ Ejecuta los gates en orden y registra el resultado de cada comando en `docs/qa/b
    - `luau-lsp analyze --sourcemap=sourcemap.json src`
    - `rojo build default.project.json -o build.rbxl`
 
-6. **Auditoría Espacial del `.rbxl` (si el mapa se empaqueta en build):**
-   ```bash
-   lune run .agents/skills/map-assembly/scripts/validate-map.luau build.rbxl --out=docs/qa/map-audit.md
-   ```
+6. **Auditoría Espacial del `.rbxl` y Manifiestos Opcionales:**
+   - Si el mapa se empaqueta en build:
+     ```bash
+     lune run .agents/skills/map-assembly/scripts/validate-map.luau build.rbxl --out=docs/qa/map-audit.md
+     ```
+   - Si existe `docs/specs/monetization-manifest.yaml`:
+     ```bash
+     lune run .agents/skills/cloud-sync/scripts/check-monetization-manifest.luau --out=docs/qa/cloud-sync-report.md
+     ```
+   - *Headless opcional (CI / sin UI de Studio):* para correr `playtest-smoke.luau` sin ventana interactiva, podés usar Studio CLI (`--task RunScript --runScriptFile ... --outputFile ... --quitAfterExecution`) o la Beta Game Server API (ver `.agents/rules/open-cloud-mcp.md`).
 
 7. **Informe Consolidado y Telemetría Atómica:**
    - Consolida los resultados y enlaza `code-health.md`, `security-audit.md`, `test-report.md` y `map-audit.md` en `docs/qa/build-report.md`.

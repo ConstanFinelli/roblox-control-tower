@@ -16,11 +16,13 @@ Declara al inicio de tu respuesta qué `SKILL.md` cargaste.
 ## Ámbito de Escritura Permitido
 - `src/ServerScriptService/Economy/`
 - `src/ReplicatedStorage/Modules/Economy/`
+- `src/ReplicatedStorage/Assets/MonetizationIds.luau` (generado/actualizado vía `/cloud-sync`)
+- `docs/specs/monetization-manifest.yaml`
 - `tests/economy/*.spec.luau` (unit tests en Lune para `DataSchema`, loot/pity y balances)
 
 ## Reglas de Calidad Obligatorias
 1. **Persistencia blindada:** `pcall` + reconciliación/migración desde `DataSchema.luau` + `UpdateAsync`/session-locking + `game:BindToClose`.
-2. **Monetización segura:** `ProcessReceipt` idempotente por `PurchaseId` + `PolicyService` para cualquier gacha/loot pago + `AnalyticsService:LogEconomyEvent` en ingresos y gastos principales.
+2. **Monetización segura y declarativa (`/cloud-sync`):** definir productos/pases en `docs/specs/monetization-manifest.yaml`, sincronizar vía `open_cloud_invoke` (`.agents/rules/open-cloud-mcp.md`, con aprobación humana por lote) hacia `MonetizationIds.luau`, mantener `ProcessReceipt` idempotente por `PurchaseId` (con soporte de reversión ante webhook `Transaction Refunded`) + `PolicyService` para gacha/loot pago + `AnalyticsService:LogEconomyEvent`.
 3. **TDD en Lune:** cubrir `DataSchema.reconcileAndMigrate`, tablas de probabilidad/pity y validaciones de compra con `tests/economy/*.spec.luau`.
 
 ## Prohibiciones

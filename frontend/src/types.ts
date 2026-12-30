@@ -269,3 +269,90 @@ export interface LiveOpsActionResult {
   data?: unknown;
   message: string;
 }
+
+export interface SocialAccount {
+  id: number;
+  platform: 'youtube' | 'tiktok' | string;
+  project_id: string;
+  external_id: string;
+  display_name: string;
+  handle?: string;
+  avatar_url?: string;
+  scopes?: string;
+  token_expires_at?: string;
+  status: 'connected' | 'expired' | 'error' | string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialPost {
+  id: number;
+  project_id: string;
+  account_id: number;
+  account_name?: string;
+  platform: 'youtube' | 'tiktok' | string;
+  title: string;
+  description: string;
+  tags: string[];
+  category_id: string;
+  privacy_status: 'public' | 'unlisted' | 'private' | string;
+  made_for_kids: boolean;
+  publish_mode: 'draft' | 'publish_now' | 'youtube_native_schedule' | 'worker_schedule' | 'tiktok_inbox' | string;
+  media_path: string;
+  media_filename: string;
+  media_size_bytes: number;
+  thumbnail_path?: string;
+  scheduled_at?: string;
+  published_at?: string;
+  status: 'draft' | 'scheduled' | 'uploading' | 'published' | 'failed' | string;
+  remote_video_id?: string;
+  remote_url?: string;
+  error_message?: string;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface SocialStatusResponse {
+  youtube_configured: boolean;
+  youtube_redirect_uri: string;
+  tiktok_configured: boolean;
+  tiktok_redirect_uri: string;
+  media_dir: string;
+  accounts: SocialAccount[];
+}
+
+export interface CreateSocialPostRequest {
+  project_id: string;
+  account_id: number;
+  title: string;
+  description: string;
+  tags: string[];
+  category_id: string;
+  privacy_status: 'public' | 'unlisted' | 'private' | 'friends' | 'followers';
+  made_for_kids: boolean;
+  publish_mode:
+    | 'draft'
+    | 'publish_now'
+    | 'youtube_native_schedule'
+    | 'worker_schedule'
+    | 'tiktok_inbox';
+  media_path: string;
+  media_filename: string;
+  media_size_bytes: number;
+  thumbnail_path: string;
+  scheduled_at: string;
+}
+
+export interface SocialMediaUploadResult {
+  kind: 'video' | 'thumbnail';
+  path: string;
+  filename: string;
+  size_bytes: number;
+}
+
+export interface ProjectMarketingFile {
+  kind: 'video' | 'thumbnail';
+  path: string;
+  filename: string;
+  size_bytes: number;
+}

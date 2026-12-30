@@ -18,6 +18,7 @@ import (
 	"roblox-control-tower/backend/internal/envloader"
 	"roblox-control-tower/backend/internal/models"
 	"roblox-control-tower/backend/internal/scanner"
+	"roblox-control-tower/backend/internal/social"
 	"roblox-control-tower/backend/internal/watcher"
 )
 
@@ -146,6 +147,25 @@ func main() {
 
 	srv = api.NewServer(store, absRoot, resolvedStatic, absCore, absCI, scanAll)
 
+	var socialSvc *social.Service
+	dataDir := filepath.Dir(absDB)
+	cipher, err := social.NewTokenCipher(os.Getenv("SOCIAL_TOKEN_SECRET"), filepath.Join(dataDir, ".social_key"))
+	if err != nil {
+		log.Printf("[social] token cipher warning: %v", err)
+	} else {
+		ytRedirectURI := envOrDefault("YOUTUBE_REDIRECT_URI", "http://localhost:"+*port+"/api/social/oauth/youtube/callback")
+		ytClient := social.NewYouTubeClient(os.Getenv("YOUTUBE_CLIENT_ID"), os.Getenv("YOUTUBE_CLIENT_SECRET"), ytRedirectURI)
+		ttRedirectURI := envOrDefault("TIKTOK_REDIRECT_URI", "http://localhost:"+*port+"/api/social/oauth/tiktok/callback")
+		ttClient := social.NewTikTokClient(os.Getenv("TIKTOK_CLIENT_KEY"), os.Getenv("TIKTOK_CLIENT_SECRET"), ttRedirectURI, os.Getenv("TIKTOK_SCOPES"))
+		socialSvc, err = social.NewService(store, cipher, ytClient, ttClient, filepath.Join(dataDir, "social_media"), absRoot)
+		if err != nil {
+			log.Printf("[social] service init warning: %v", err)
+		} else {
+			srv.SetSocialService(socialSvc)
+			log.Printf("[social] ready (youtube=%v | tiktok=%v | media_dir=%s)", ytClient.IsConfigured(), ttClient.IsConfigured(), filepath.Join(dataDir, "social_media"))
+		}
+	}
+
 	initialProjects, err := scanAll()
 	if err != nil {
 		log.Printf("[scan] initial scan warning: %v", err)
@@ -160,6 +180,11 @@ func main() {
 	go analytics.StartBackgroundWorker(ctx, store, 6*time.Hour, func() {
 		srv.Broadcast("analytics_updated", "")
 	})
+	if socialSvc != nil {
+		go socialSvc.StartSchedulerWorker(ctx, 30*time.Second, func(pid string) {
+			srv.Broadcast("social_updated", pid)
+		})
+	}
 
 	httpServer := &http.Server{
 		Addr:              ":" + *port,

@@ -12,9 +12,15 @@ import type {
   LiveOpsActionResult,
   LiveOpsAudit,
   ProjectDetail,
+  ProjectMarketingFile,
   ProjectSummary,
   ScaffoldRequest,
   ScaffoldResult,
+  SocialAccount,
+  SocialMediaUploadResult,
+  SocialPost,
+  SocialStatusResponse,
+  CreateSocialPostRequest,
   SyncAllResult,
   SyncApplyOptions,
   SyncApplyResult,
@@ -370,6 +376,144 @@ export async function applyLiveOpsRestriction(
     throw new Error(errBody.error || `Error ${res.status}`);
   }
   return res.json();
+}
+
+export async function fetchSocialStatus(): Promise<SocialStatusResponse> {
+  const res = await fetch('/api/social/status');
+  if (!res.ok) throw new Error(`Error ${res.status} al cargar estado Social`);
+  return res.json();
+}
+
+export async function getYouTubeOAuthUrl(projectId = ''): Promise<string> {
+  const res = await fetch(
+    `/api/social/oauth/youtube/start?format=json&project_id=${encodeURIComponent(projectId)}`,
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  const data = (await res.json()) as { auth_url: string };
+  return data.auth_url;
+}
+
+export async function getTikTokOAuthUrl(projectId = ''): Promise<string> {
+  const res = await fetch(
+    `/api/social/oauth/tiktok/start?format=json&project_id=${encodeURIComponent(projectId)}`,
+  );
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  const data = (await res.json()) as { auth_url: string };
+  return data.auth_url;
+}
+
+export async function updateSocialAccountProject(
+  accountId: number,
+  projectId: string,
+): Promise<SocialAccount> {
+  const res = await fetch(`/api/social/accounts/${accountId}`, {
+    method: 'PATCH',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ project_id: projectId }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function deleteSocialAccount(accountId: number): Promise<void> {
+  const res = await fetch(`/api/social/accounts/${accountId}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+}
+
+export function uploadSocialMedia(
+  kind: 'video' | 'thumbnail',
+  file: File,
+  onProgress?: (pct: number) => void,
+): Promise<SocialMediaUploadResult> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest();
+    xhr.open('POST', `/api/social/media?kind=${encodeURIComponent(kind)}`);
+    xhr.upload.onprogress = (ev) => {
+      if (ev.lengthComputable && onProgress) {
+        onProgress(Math.round((ev.loaded / ev.total) * 100));
+      }
+    };
+    xhr.onload = () => {
+      try {
+        const parsed = JSON.parse(xhr.responseText || '{}');
+        if (xhr.status >= 200 && xhr.status < 300) {
+          resolve(parsed as SocialMediaUploadResult);
+        } else {
+          reject(new Error(parsed.error || `Error HTTP ${xhr.status}`));
+        }
+      } catch {
+        reject(new Error(`Error HTTP ${xhr.status}`));
+      }
+    };
+    xhr.onerror = () => reject(new Error('Error de red al subir el archivo'));
+    const form = new FormData();
+    form.append('kind', kind);
+    form.append('file', file);
+    xhr.send(form);
+  });
+}
+
+export async function fetchProjectMarketingMedia(
+  projectId: string,
+): Promise<{ project_id: string; files: ProjectMarketingFile[] }> {
+  const res = await fetch(`/api/social/projects/${encodeURIComponent(projectId)}/media`);
+  if (!res.ok) throw new Error(`Error ${res.status} al listar media de ${projectId}`);
+  return res.json();
+}
+
+export async function fetchSocialPosts(
+  projectId = '',
+  platform = '',
+  status = '',
+): Promise<{ posts: SocialPost[] }> {
+  const params = new URLSearchParams();
+  if (projectId) params.set('project_id', projectId);
+  if (platform) params.set('platform', platform);
+  if (status) params.set('status', status);
+  const res = await fetch(`/api/social/posts?${params.toString()}`);
+  if (!res.ok) throw new Error(`Error ${res.status} al cargar publicaciones`);
+  return res.json();
+}
+
+export async function createSocialPost(payload: CreateSocialPostRequest): Promise<SocialPost> {
+  const res = await fetch('/api/social/posts', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function publishSocialPost(postId: number): Promise<void> {
+  const res = await fetch(`/api/social/posts/${postId}/publish`, { method: 'POST' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+}
+
+export async function deleteSocialPost(postId: number): Promise<void> {
+  const res = await fetch(`/api/social/posts/${postId}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
 }
 
 export function useControlTowerWS(onEvent: (ev: WSEvent) => void) {

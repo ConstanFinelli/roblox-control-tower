@@ -241,8 +241,8 @@ roblox:
 		return res, err
 	}
 
-	// 5. .gitignore & rokit.toml
-	if err := writeRel(".gitignore", []byte("build/\n*.rbxl\n*.rbxlx\nsourcemap.json\n.DS_Store\n")); err != nil {
+	// 5. .gitignore, rokit.toml, stylua.toml & selene.toml
+	if err := writeRel(".gitignore", []byte("/build/\n*.rbxl\n*.rbxlx\nsourcemap.json\n.DS_Store\n")); err != nil {
 		return res, err
 	}
 	rokitTOML := `[tools]
@@ -253,6 +253,23 @@ luau-lsp = "JohnnyMorganz/luau-lsp@1.38.0"
 lune = "lune-org/lune@0.8.9"
 `
 	if err := writeRel("rokit.toml", []byte(rokitTOML)); err != nil {
+		return res, err
+	}
+	styluaTOML := `column_width = 120
+line_endings = "Unix"
+indent_type = "Tabs"
+indent_width = 4
+quote_style = "AutoPreferDouble"
+call_parentheses = "Always"
+`
+	if err := writeRel("stylua.toml", []byte(styluaTOML)); err != nil {
+		return res, err
+	}
+	seleneContent := []byte("std = \"roblox\"\n\n[lints]\nglobal_usage = \"deny\"\nunused_variable = \"warn\"\nshadowing = \"warn\"\n")
+	if tmplSelene, err := os.ReadFile(filepath.Join(coreDir, "templates", "selene.toml.tmpl")); err == nil && len(bytes.TrimSpace(tmplSelene)) > 0 {
+		seleneContent = tmplSelene
+	}
+	if err := writeRel("selene.toml", seleneContent); err != nil {
 		return res, err
 	}
 
@@ -640,10 +657,12 @@ func initLocalGitRepo(dir, coreVersion string) error {
 		err := cmd.Run()
 		cancel()
 		if err != nil {
-			// Fallback if git init -b main is unsupported or user.name isn't set
+			// Fallback if git init -b main is unsupported
 			if args[0] == "init" {
 				ctx2, cancel2 := context.WithTimeout(context.Background(), 5*time.Second)
-				err2 := exec.CommandContext(ctx2, "git", "init").Run()
+				cmd2 := exec.CommandContext(ctx2, "git", "init")
+				cmd2.Dir = dir
+				err2 := cmd2.Run()
 				cancel2()
 				if err2 != nil {
 					return err2
