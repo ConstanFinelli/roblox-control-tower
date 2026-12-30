@@ -356,3 +356,95 @@ export interface ProjectMarketingFile {
   filename: string;
   size_bytes: number;
 }
+
+export interface AgentRun {
+  id: number;
+  project_id: string;
+  agent_role: string;
+  skill: string;
+  iteration: number;
+  milestone?: string;
+  status: 'running' | 'blocked' | 'completed' | 'failed' | string;
+  summary?: string;
+  conversation_id?: string;
+  stale: boolean;
+  started_at: string;
+  heartbeat_at: string;
+  finished_at?: string;
+}
+
+export interface BacklogMilestone {
+  section?: string;
+  text: string;
+  done: boolean;
+}
+
+export interface ProjectAgentStatus {
+  project_id: string;
+  project_name: string;
+  iteration: number;
+  phase: string;
+  phase_label: string;
+  pending_gate: string;
+  updated_by_skill: string;
+  updated_at: string;
+  agent_state: 'running' | 'stale' | 'blocked' | 'failed' | 'idle' | string;
+  active_run?: AgentRun;
+  last_run?: AgentRun;
+  milestones_done: number;
+  milestones_total: number;
+  milestones: BacklogMilestone[];
+}
+
+export interface AgentsOverviewResponse {
+  running_count: number;
+  blocked_count: number;
+  failed_count: number;
+  milestones_done: number;
+  milestones_total: number;
+  projects: ProjectAgentStatus[];
+  recent_runs: AgentRun[];
+}
+
+export interface AgentTask {
+  id: number;
+  project_id: string;
+  skill: string;
+  prompt: string;
+  mode: 'plan' | 'accept-edits' | 'auto' | string;
+  model: string;
+  sandbox: boolean;
+  status: 'queued' | 'running' | 'completed' | 'failed' | 'cancelled' | string;
+  output_log: string;
+  exit_code: number;
+  error_message?: string;
+  run_id?: number;
+  created_at: string;
+  started_at?: string;
+  finished_at?: string;
+}
+
+export interface CreateAgentTaskRequest {
+  project_id: string;
+  skill: string;
+  prompt: string;
+  mode: 'plan' | 'accept-edits' | 'auto';
+  model: string;
+  sandbox: boolean;
+}
+
+export interface CLIQuotaEntry {
+  group: string;
+  limit_name: string;
+  remaining: string;
+  reset_at?: string;
+}
+
+export interface AgentsCLIStatusResponse {
+  installed: boolean;
+  binary_path?: string;
+  remote_control_status: 'running' | 'stopped' | 'unknown' | string;
+  remote_control_raw?: string;
+  quota: CLIQuotaEntry[];
+  quota_error?: string;
+}

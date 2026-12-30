@@ -195,6 +195,44 @@ CREATE TABLE IF NOT EXISTS social_posts (
 
 CREATE INDEX IF NOT EXISTS idx_social_posts_status_sched ON social_posts(status, scheduled_at);
 CREATE INDEX IF NOT EXISTS idx_social_posts_project ON social_posts(project_id, created_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_runs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    agent_role TEXT DEFAULT '',
+    skill TEXT DEFAULT '',
+    iteration INTEGER DEFAULT 1,
+    milestone TEXT DEFAULT '',
+    status TEXT NOT NULL DEFAULT 'running',
+    summary TEXT DEFAULT '',
+    conversation_id TEXT DEFAULT '',
+    started_at DATETIME NOT NULL,
+    heartbeat_at DATETIME NOT NULL,
+    finished_at DATETIME
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_runs_project_time ON agent_runs(project_id, heartbeat_at DESC);
+CREATE INDEX IF NOT EXISTS idx_agent_runs_status ON agent_runs(status, heartbeat_at DESC);
+
+CREATE TABLE IF NOT EXISTS agent_tasks (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    project_id TEXT NOT NULL,
+    skill TEXT DEFAULT '',
+    prompt TEXT NOT NULL,
+    mode TEXT NOT NULL DEFAULT 'plan',
+    model TEXT DEFAULT '',
+    sandbox BOOLEAN DEFAULT TRUE,
+    status TEXT NOT NULL DEFAULT 'queued',
+    output_log TEXT DEFAULT '',
+    exit_code INTEGER DEFAULT 0,
+    error_message TEXT DEFAULT '',
+    run_id INTEGER DEFAULT 0,
+    created_at DATETIME NOT NULL,
+    started_at DATETIME,
+    finished_at DATETIME
+);
+
+CREATE INDEX IF NOT EXISTS idx_agent_tasks_project_time ON agent_tasks(project_id, created_at DESC);
 `
 	if _, err := s.conn.Exec(schema); err != nil {
 		return fmt.Errorf("run migrations: %w", err)

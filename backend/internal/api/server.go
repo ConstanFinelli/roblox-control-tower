@@ -1,6 +1,7 @@
 package api
 
 import (
+	"context"
 	"encoding/json"
 	"io/fs"
 	"log"
@@ -14,6 +15,7 @@ import (
 	"sync"
 	"time"
 
+	"roblox-control-tower/backend/internal/agentrunner"
 	"roblox-control-tower/backend/internal/analytics"
 	"roblox-control-tower/backend/internal/db"
 	"roblox-control-tower/backend/internal/deployer"
@@ -87,10 +89,12 @@ type Server struct {
 	store     *db.Store
 	rootDir   string
 	staticDir string
-	coreDir   string
-	ciDir     string
-	socialSvc *social.Service
-	hub       *Hub
+	coreDir     string
+	ciDir       string
+	socialSvc   *social.Service
+	agentRunner *agentrunner.Runner
+	appCtx      context.Context
+	hub         *Hub
 	onRescan  func() ([]models.ProjectSummary, error)
 	upgrader  websocket.Upgrader
 }
@@ -110,11 +114,19 @@ func NewServer(
 		staticDir: staticDir,
 		coreDir:   coreDir,
 		ciDir:     ciDir,
+		appCtx:    context.Background(),
 		hub:       newHub(),
 		onRescan:  onRescan,
 		upgrader: websocket.Upgrader{
 			CheckOrigin: func(r *http.Request) bool { return true },
 		},
+	}
+}
+
+// SetAppContext assigns the server lifecycle context for background agent tasks.
+func (s *Server) SetAppContext(ctx context.Context) {
+	if ctx != nil {
+		s.appCtx = ctx
 	}
 }
 
@@ -172,6 +184,17 @@ func (s *Server) Handler() http.Handler {
 	mux.HandleFunc("POST /api/social/posts", s.handleSocialCreatePost)
 	mux.HandleFunc("POST /api/social/posts/{id}/publish", s.handleSocialPublishPost)
 	mux.HandleFunc("DELETE /api/social/posts/{id}", s.handleSocialDeletePost)
+	mux.HandleFunc("GET /api/agents/overview", s.handleAgentsOverview)
+	mux.HandleFunc("GET /api/agents/runs", s.handleListAgentRuns)
+	mux.HandleFunc("POST /api/agents/heartbeat", s.handleAgentHeartbeat)
+	mux.HandleFunc("POST /api/agents/runs/{id}/finish", s.handleFinishAgentRun)
+	mux.HandleFunc("DELETE /api/agents/runs/{id}", s.handleDeleteAgentRun)
+	mux.HandleFunc("GET /api/agents/cli-status", s.handleAgentsCLIStatus)
+	mux.HandleFunc("POST /api/agents/remote-control", s.handleAgentsRemoteControl)
+	mux.HandleFunc("GET /api/agents/tasks", s.handleListAgentTasks)
+	mux.HandleFunc("POST /api/agents/tasks", s.handleCreateAgentTask)
+	mux.HandleFunc("POST /api/agents/tasks/{id}/cancel", s.handleCancelAgentTask)
+	mux.HandleFunc("DELETE /api/agents/tasks/{id}", s.handleDeleteAgentTask)
 	mux.HandleFunc("GET /ws", s.handleWS)
 
 	if s.staticDir != "" {

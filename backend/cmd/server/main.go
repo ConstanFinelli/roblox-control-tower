@@ -12,6 +12,7 @@ import (
 	"syscall"
 	"time"
 
+	"roblox-control-tower/backend/internal/agentrunner"
 	"roblox-control-tower/backend/internal/analytics"
 	"roblox-control-tower/backend/internal/api"
 	"roblox-control-tower/backend/internal/db"
@@ -175,6 +176,12 @@ func main() {
 
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
+
+	srv.SetAppContext(ctx)
+	runner := agentrunner.New(store, os.Getenv("AGY_BIN"), func(pid string) {
+		srv.Broadcast("agent_updated", pid)
+	})
+	srv.SetAgentRunner(runner)
 
 	go w.Run(ctx)
 	go analytics.StartBackgroundWorker(ctx, store, 6*time.Hour, func() {

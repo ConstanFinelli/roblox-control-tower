@@ -7,9 +7,11 @@
 --   lune run .agents/scripts/state.luau set <ruta.clave> <valor> [--skill=/build]
 --   lune run .agents/scripts/state.luau batch [--skill=/build] clave1=val1 clave2=val2 ...
 --   lune run .agents/scripts/state.luau show
+--   lune run .agents/scripts/state.luau heartbeat [--project=<id>] [--agent=<rol>] [--skill=/build] [--status=running|blocked|completed|failed] [--milestone="..."] [--summary="..."] [--url=http://localhost:8090]
 
 local datetime = require("@lune/datetime")
 local fs = require("@lune/fs")
+local net = require("@lune/net")
 local process = require("@lune/process")
 local serde = require("@lune/serde")
 
@@ -132,6 +134,7 @@ end
 
 local statePath = DEFAULT_STATE_PATH
 local skillName: string? = nil
+local flags: { [string]: string } = {}
 local positional: { string } = {}
 
 for i = 2, #args do
@@ -140,9 +143,55 @@ for i = 2, #args do
 		statePath = string.sub(arg, 9)
 	elseif string.sub(arg, 1, 8) == "--skill=" then
 		skillName = string.sub(arg, 9)
+		flags.skill = skillName :: string
+	elseif string.sub(arg, 1, 2) == "--" then
+		local eq = string.find(arg, "=", 1, true)
+		if eq ~= nil then
+			local k = string.sub(arg, 3, eq - 1)
+			local v = string.sub(arg, eq + 1)
+			flags[k] = v
+		else
+			flags[string.sub(arg, 3)] = "true"
+		end
 	else
 		table.insert(positional, arg)
 	end
+end
+
+local function sendHeartbeat(
+	projectId: string,
+	agentRole: string,
+	skill: string,
+	iteration: number,
+	milestone: string,
+	status: string,
+	summary: string,
+	baseURL: string
+): boolean
+	if projectId == "" then
+		return false
+	end
+	local convId = process.env.ANTIGRAVITY_CONVERSATION_ID or ""
+	local payload = serde.encode("json", {
+		project_id = projectId,
+		agent_role = agentRole,
+		skill = skill,
+		iteration = iteration,
+		milestone = milestone,
+		status = status,
+		summary = summary,
+		conversation_id = convId,
+	})
+	local url = string.gsub(baseURL, "/+$", "") .. "/api/agents/heartbeat"
+	local ok, res = pcall(function()
+		return net.request({
+			url = url,
+			method = "POST",
+			headers = { ["Content-Type"] = "application/json" },
+			body = payload,
+		})
+	end)
+	return ok and res ~= nil and res.ok
 end
 
 if cmd == "init" then
@@ -197,6 +246,38 @@ elseif cmd == "batch" then
 	end
 	saveState(statePath, state)
 	print(string.format("[state] actualizadas %d claves en %s", count, statePath))
+	-- Reporte automático no bloqueante a Control Tower si existe project_id
+	local projId = flags.project or (if type(state.project_id) == "string" then state.project_id else "")
+	if projId ~= "" and skillName ~= nil then
+		local baseURL = flags.url or process.env.CONTROL_TOWER_URL or "http://localhost:8090"
+		local iter = if type(state.iteration) == "number" then state.iteration else 1
+		local status = flags.status or "completed"
+		if type(state.pending_gate) == "string" and state.pending_gate ~= "" then
+			status = "blocked"
+		end
+		sendHeartbeat(projId, flags.agent or "", skillName :: string, iter, flags.milestone or "", status, flags.summary or ("Actualizó " .. tostring(count) .. " claves"), baseURL)
+	end
+elseif cmd == "heartbeat" then
+	local state = loadState(statePath)
+	local projId = flags.project or (if type(state.project_id) == "string" then state.project_id else "")
+	local baseURL = flags.url or process.env.CONTROL_TOWER_URL or "http://localhost:8090"
+	local iter = tonumber(flags.iteration or "") or (if type(state.iteration) == "number" then state.iteration else 1)
+	local status = flags.status or "running"
+	local ok = sendHeartbeat(
+		projId,
+		flags.agent or "",
+		flags.skill or (skillName or ""),
+		iter,
+		flags.milestone or "",
+		status,
+		flags.summary or "",
+		baseURL
+	)
+	if ok then
+		print(string.format("[heartbeat] %s -> %s (%s)", projId, status, baseURL))
+	else
+		print(string.format("[heartbeat] omitido (Control Tower no disponible en %s)", baseURL))
+	end
 else
 	print(string.format("[ERROR] Subcomando desconocido: %s", cmd))
 	process.exit(2)

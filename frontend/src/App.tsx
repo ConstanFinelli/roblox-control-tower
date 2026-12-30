@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
   BarChart3,
+  Bot,
   LayoutGrid,
   Radio,
   RefreshCw,
@@ -12,6 +13,7 @@ import {
   Wrench,
 } from 'lucide-react';
 import { fetchGates, fetchProjects, triggerScan, useControlTowerWS } from './api';
+import { AgentsView } from './components/AgentsView';
 import { AnalyticsView } from './components/AnalyticsView';
 import { DashboardView } from './components/DashboardView';
 import { GateInboxView } from './components/GateInboxView';
@@ -22,12 +24,13 @@ import { ReleasesView } from './components/ReleasesView';
 import { SocialView } from './components/SocialView';
 import type { GateEvent, GateInboxItem, ProjectSummary } from './types';
 
-type NavTab = 'dashboard' | 'gates' | 'harness' | 'releases' | 'analytics' | 'liveops' | 'social';
+type NavTab = 'dashboard' | 'agents' | 'gates' | 'harness' | 'releases' | 'analytics' | 'liveops' | 'social';
 
 function initialNavTab(): NavTab {
   const param = new URLSearchParams(window.location.search).get('tab');
   if (
     param === 'dashboard' ||
+    param === 'agents' ||
     param === 'gates' ||
     param === 'harness' ||
     param === 'releases' ||
@@ -87,7 +90,8 @@ export default function App() {
           ev.type === 'analytics_updated' ||
           ev.type === 'telemetry_updated' ||
           ev.type === 'liveops_updated' ||
-          ev.type === 'social_updated'
+          ev.type === 'social_updated' ||
+          ev.type === 'agent_updated'
         ) {
           setPhase3RefreshToken((n) => n + 1);
         }
@@ -136,6 +140,11 @@ export default function App() {
             <NavButton active={nav === 'dashboard'} onClick={() => setNav('dashboard')}>
               <LayoutGrid className="h-3.5 w-3.5" />
               Dashboard
+            </NavButton>
+
+            <NavButton active={nav === 'agents'} onClick={() => setNav('agents')}>
+              <Bot className="h-3.5 w-3.5" />
+              Agentes
             </NavButton>
 
             <NavButton active={nav === 'gates'} onClick={() => setNav('gates')}>
@@ -220,6 +229,15 @@ export default function App() {
               setGateFocusProjectId(p.id);
               setNav('gates');
             }}
+          />
+        ) : nav === 'agents' ? (
+          <AgentsView
+            refreshToken={phase3RefreshToken}
+            onOpenGate={(id) => {
+              setGateFocusProjectId(id);
+              setNav('gates');
+            }}
+            onOpenProject={(id) => setSelectedProjectId(id)}
           />
         ) : nav === 'gates' ? (
           <GateInboxView

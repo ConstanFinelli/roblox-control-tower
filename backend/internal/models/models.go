@@ -464,3 +464,116 @@ type ProjectMarketingFile struct {
 	SizeBytes int64  `json:"size_bytes"`
 }
 
+// AgentRun tracks an execution or heartbeat reported by a harness agent/skill.
+type AgentRun struct {
+	ID             int64      `json:"id"`
+	ProjectID      string     `json:"project_id"`
+	AgentRole      string     `json:"agent_role"`
+	Skill          string     `json:"skill"`
+	Iteration      int        `json:"iteration"`
+	Milestone      string     `json:"milestone,omitempty"`
+	Status         string     `json:"status"` // "running" | "blocked" | "completed" | "failed"
+	Summary        string     `json:"summary,omitempty"`
+	ConversationID string     `json:"conversation_id,omitempty"`
+	Stale          bool       `json:"stale"`
+	StartedAt      time.Time  `json:"started_at"`
+	HeartbeatAt    time.Time  `json:"heartbeat_at"`
+	FinishedAt     *time.Time `json:"finished_at,omitempty"`
+}
+
+// AgentHeartbeatRequest is sent to POST /api/agents/heartbeat by the harness or automation.
+type AgentHeartbeatRequest struct {
+	RunID          int64  `json:"run_id,omitempty"`
+	ProjectID      string `json:"project_id"`
+	AgentRole      string `json:"agent_role"`
+	Skill          string `json:"skill"`
+	Iteration      int    `json:"iteration"`
+	Milestone      string `json:"milestone"`
+	Status         string `json:"status"` // "running" | "blocked" | "completed" | "failed"
+	Summary        string `json:"summary"`
+	ConversationID string `json:"conversation_id"`
+}
+
+// BacklogMilestone represents a parsed checklist item from a project's docs/backlog.md.
+type BacklogMilestone struct {
+	Section string `json:"section,omitempty"`
+	Text    string `json:"text"`
+	Done    bool   `json:"done"`
+}
+
+// ProjectAgentStatus combines project harness state, backlog milestones, and active/latest agent run.
+type ProjectAgentStatus struct {
+	ProjectID      string             `json:"project_id"`
+	ProjectName    string             `json:"project_name"`
+	Iteration      int                `json:"iteration"`
+	Phase          string             `json:"phase"`
+	PhaseLabel     string             `json:"phase_label"`
+	PendingGate    string             `json:"pending_gate"`
+	UpdatedBySkill string             `json:"updated_by_skill"`
+	UpdatedAt      time.Time          `json:"updated_at"`
+	AgentState     string             `json:"agent_state"` // "running" | "stale" | "blocked" | "failed" | "idle"
+	ActiveRun      *AgentRun          `json:"active_run,omitempty"`
+	LastRun        *AgentRun          `json:"last_run,omitempty"`
+	MilestonesDone int                `json:"milestones_done"`
+	MilestonesAll  int                `json:"milestones_total"`
+	Milestones     []BacklogMilestone `json:"milestones"`
+}
+
+// AgentsOverviewResponse is returned by GET /api/agents/overview.
+type AgentsOverviewResponse struct {
+	RunningCount   int                  `json:"running_count"`
+	BlockedCount   int                  `json:"blocked_count"`
+	FailedCount    int                  `json:"failed_count"`
+	MilestonesDone int                  `json:"milestones_done"`
+	MilestonesAll  int                  `json:"milestones_total"`
+	Projects       []ProjectAgentStatus `json:"projects"`
+	RecentRuns     []AgentRun           `json:"recent_runs"`
+}
+
+// AgentTask represents a task queued/launched from Control Tower via the local agy CLI.
+type AgentTask struct {
+	ID         int64      `json:"id"`
+	ProjectID  string     `json:"project_id"`
+	Skill      string     `json:"skill"`
+	Prompt     string     `json:"prompt"`
+	Mode       string     `json:"mode"`  // "plan" | "accept-edits" | "auto"
+	Model      string     `json:"model"` // optional
+	Sandbox    bool       `json:"sandbox"`
+	Status     string     `json:"status"` // "queued" | "running" | "completed" | "failed" | "cancelled"
+	OutputLog  string     `json:"output_log"`
+	ExitCode   int        `json:"exit_code"`
+	ErrorMsg   string     `json:"error_message,omitempty"`
+	RunID      int64      `json:"run_id,omitempty"`
+	CreatedAt  time.Time  `json:"created_at"`
+	StartedAt  *time.Time `json:"started_at,omitempty"`
+	FinishedAt *time.Time `json:"finished_at,omitempty"`
+}
+
+// CreateAgentTaskRequest is the payload for POST /api/agents/tasks.
+type CreateAgentTaskRequest struct {
+	ProjectID string `json:"project_id"`
+	Skill     string `json:"skill"`
+	Prompt    string `json:"prompt"`
+	Mode      string `json:"mode"`    // "plan" | "accept-edits" | "auto"
+	Model     string `json:"model"`   // optional
+	Sandbox   bool   `json:"sandbox"` // passes --sandbox
+}
+
+// CLIQuotaEntry is a single parsed line from `agy usage`.
+type CLIQuotaEntry struct {
+	Group     string `json:"group"`
+	LimitName string `json:"limit_name"`
+	Remaining string `json:"remaining"`
+	ResetAt   string `json:"reset_at,omitempty"`
+}
+
+// AgentsCLIStatusResponse reports local agy availability, quota usage, and Remote Control status.
+type AgentsCLIStatusResponse struct {
+	Installed           bool            `json:"installed"`
+	BinaryPath          string          `json:"binary_path,omitempty"`
+	RemoteControlStatus string          `json:"remote_control_status"` // "running" | "stopped" | "unknown"
+	RemoteControlRaw    string          `json:"remote_control_raw,omitempty"`
+	Quota               []CLIQuotaEntry `json:"quota"`
+	QuotaError          string          `json:"quota_error,omitempty"`
+}
+

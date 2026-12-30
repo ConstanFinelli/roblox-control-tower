@@ -1,6 +1,11 @@
 import { useEffect, useRef, useState } from 'react';
 import type {
+  AgentRun,
+  AgentTask,
+  AgentsCLIStatusResponse,
+  AgentsOverviewResponse,
   AnalyticsDaily,
+  CreateAgentTaskRequest,
   AnalyticsSummary,
   CITemplateFile,
   DeployResult,
@@ -510,6 +515,95 @@ export async function publishSocialPost(postId: number): Promise<void> {
 
 export async function deleteSocialPost(postId: number): Promise<void> {
   const res = await fetch(`/api/social/posts/${postId}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+}
+
+export async function fetchAgentsOverview(): Promise<AgentsOverviewResponse> {
+  const res = await fetch('/api/agents/overview');
+  if (!res.ok) throw new Error(`Error ${res.status} al cargar estado de agentes`);
+  return res.json();
+}
+
+export async function finishAgentRun(
+  runId: number,
+  status: 'completed' | 'failed' | 'blocked',
+  summary = '',
+): Promise<AgentRun> {
+  const res = await fetch(`/api/agents/runs/${runId}/finish`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ status, summary }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function deleteAgentRun(runId: number): Promise<void> {
+  const res = await fetch(`/api/agents/runs/${runId}`, { method: 'DELETE' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+}
+
+export async function fetchAgentsCLIStatus(): Promise<AgentsCLIStatusResponse> {
+  const res = await fetch('/api/agents/cli-status');
+  if (!res.ok) throw new Error(`Error ${res.status} al consultar agy CLI`);
+  return res.json();
+}
+
+export async function controlRemoteDaemon(
+  action: 'start' | 'stop',
+): Promise<AgentsCLIStatusResponse> {
+  const res = await fetch('/api/agents/remote-control', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ action }),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function fetchAgentTasks(projectId = ''): Promise<{ tasks: AgentTask[] }> {
+  const params = new URLSearchParams();
+  if (projectId) params.set('project_id', projectId);
+  const res = await fetch(`/api/agents/tasks?${params.toString()}`);
+  if (!res.ok) throw new Error(`Error ${res.status} al cargar tareas`);
+  return res.json();
+}
+
+export async function createAgentTask(payload: CreateAgentTaskRequest): Promise<AgentTask> {
+  const res = await fetch('/api/agents/tasks', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+  return res.json();
+}
+
+export async function cancelAgentTask(taskId: number): Promise<void> {
+  const res = await fetch(`/api/agents/tasks/${taskId}/cancel`, { method: 'POST' });
+  if (!res.ok) {
+    const errBody = await res.json().catch(() => ({}));
+    throw new Error(errBody.error || `Error ${res.status}`);
+  }
+}
+
+export async function deleteAgentTask(taskId: number): Promise<void> {
+  const res = await fetch(`/api/agents/tasks/${taskId}`, { method: 'DELETE' });
   if (!res.ok) {
     const errBody = await res.json().catch(() => ({}));
     throw new Error(errBody.error || `Error ${res.status}`);
