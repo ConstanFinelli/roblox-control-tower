@@ -63,7 +63,7 @@ func (s *Server) handleSocialOAuthYouTubeCallback(w http.ResponseWriter, r *http
 		return
 	}
 	if errParam := strings.TrimSpace(r.URL.Query().Get("error")); errParam != "" {
-		renderOAuthResultPage(w, false, "Autorización cancelada o denegada por Google: "+errParam, "")
+		renderOAuthResultPage(w, "YouTube", false, "Autorización cancelada o denegada por Google: "+errParam, "")
 		return
 	}
 
@@ -72,11 +72,11 @@ func (s *Server) handleSocialOAuthYouTubeCallback(w http.ResponseWriter, r *http
 	acc, err := s.socialSvc.HandleYouTubeCallback(r.Context(), state, code)
 	if err != nil {
 		log.Printf("[social] youtube oauth callback error: %v", err)
-		renderOAuthResultPage(w, false, err.Error(), "")
+		renderOAuthResultPage(w, "YouTube", false, err.Error(), "")
 		return
 	}
 	s.Broadcast("social_updated", acc.ProjectID)
-	renderOAuthResultPage(w, true, fmt.Sprintf("Canal conectado: %s", acc.DisplayName), acc.DisplayName)
+	renderOAuthResultPage(w, "YouTube", true, fmt.Sprintf("Canal conectado: %s", acc.DisplayName), acc.DisplayName)
 }
 
 func (s *Server) handleSocialOAuthTikTokStart(w http.ResponseWriter, r *http.Request) {
@@ -106,7 +106,7 @@ func (s *Server) handleSocialOAuthTikTokCallback(w http.ResponseWriter, r *http.
 		if desc != "" {
 			msg += " (" + desc + ")"
 		}
-		renderOAuthResultPage(w, false, msg, "")
+		renderOAuthResultPage(w, "TikTok", false, msg, "")
 		return
 	}
 
@@ -115,11 +115,11 @@ func (s *Server) handleSocialOAuthTikTokCallback(w http.ResponseWriter, r *http.
 	acc, err := s.socialSvc.HandleTikTokCallback(r.Context(), state, code)
 	if err != nil {
 		log.Printf("[social] tiktok oauth callback error: %v", err)
-		renderOAuthResultPage(w, false, err.Error(), "")
+		renderOAuthResultPage(w, "TikTok", false, err.Error(), "")
 		return
 	}
 	s.Broadcast("social_updated", acc.ProjectID)
-	renderOAuthResultPage(w, true, fmt.Sprintf("Cuenta TikTok conectada: %s", acc.DisplayName), acc.DisplayName)
+	renderOAuthResultPage(w, "TikTok", true, fmt.Sprintf("Cuenta TikTok conectada: %s", acc.DisplayName), acc.DisplayName)
 }
 
 func (s *Server) handleSocialUpdateAccount(w http.ResponseWriter, r *http.Request) {
@@ -356,7 +356,7 @@ func (s *Server) handleSocialDeletePost(w http.ResponseWriter, r *http.Request) 
 	writeJSON(w, http.StatusOK, map[string]any{"deleted": true, "id": id})
 }
 
-func renderOAuthResultPage(w http.ResponseWriter, ok bool, message, channelName string) {
+func renderOAuthResultPage(w http.ResponseWriter, platform string, ok bool, message, channelName string) {
 	w.Header().Set("Content-Type", "text/html; charset=utf-8")
 	if !ok {
 		w.WriteHeader(http.StatusBadRequest)
@@ -364,7 +364,7 @@ func renderOAuthResultPage(w http.ResponseWriter, ok bool, message, channelName 
 	statusTitle := "Conexión completada"
 	accent := "#10b981"
 	if !ok {
-		statusTitle = "Error al conectar YouTube"
+		statusTitle = "Error al conectar " + platform
 		accent = "#f43f5e"
 	}
 	payloadJSON, _ := json.Marshal(map[string]any{

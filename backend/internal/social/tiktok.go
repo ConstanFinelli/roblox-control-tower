@@ -4,7 +4,7 @@ import (
 	"bytes"
 	"context"
 	"crypto/sha256"
-	"encoding/base64"
+	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"fmt"
@@ -73,8 +73,9 @@ func (c *TikTokClient) BuildAuthURL(state, codeVerifier string) (string, error) 
 	if err != nil {
 		return "", err
 	}
+	// TikTok Desktop Login Kit requires lowercase HEX-encoded SHA-256 for code_challenge (not base64url).
 	sum := sha256.Sum256([]byte(codeVerifier))
-	challenge := base64.RawURLEncoding.EncodeToString(sum[:])
+	challenge := hex.EncodeToString(sum[:])
 
 	q := u.Query()
 	q.Set("client_key", c.ClientKey)

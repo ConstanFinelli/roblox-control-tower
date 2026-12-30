@@ -357,8 +357,9 @@ func TestTikTokOAuth_DirectPostClamp_InboxAndSchedulerWorker(t *testing.T) {
 	if err != nil {
 		t.Fatal(err)
 	}
-	if u.Query().Get("code_challenge") == "" || u.Query().Get("code_challenge_method") != "S256" {
-		t.Fatalf("missing PKCE parameters in TikTok auth URL: %s", authURL)
+	challenge := u.Query().Get("code_challenge")
+	if len(challenge) != 64 || u.Query().Get("code_challenge_method") != "S256" {
+		t.Fatalf("expected 64-char hex PKCE code_challenge for TikTok Desktop, got %q in %s", challenge, authURL)
 	}
 	acc, err := svc.HandleTikTokCallback(context.Background(), u.Query().Get("state"), "tt-auth-code")
 	if err != nil {
